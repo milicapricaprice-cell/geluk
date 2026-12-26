@@ -1,0 +1,115 @@
+/*
+ * GELUK | Football Tips — konfiguracija
+ */
+window.APP_CONFIG = {
+  SUPABASE_URL: "https://eglkpdgqryvchfkpswpt.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_L3Hw821n42dZTnAECJgcQQ_WD4NmLhE",
+
+  /* Javni kontakt email (prikazuje se u kontakt sekciji). */
+  CONTACT_EMAIL: "milicapricaprice@gmail.com",
+
+  /* PayPal email za uplatu članstva (prikazuje se u uputstvu za uplatu). */
+  PAYPAL_EMAIL: "milicapricaprice@gmail.com",
+
+  /* Planovi članstva (prikazuju se na sajtu i u admin panelu). */
+  PLANS: [
+    {
+      id: "weekly",
+      name: "Nedeljna",
+      duration: "7 dana",
+      price: "1.000 RSD",
+      perks: []
+    },
+    {
+      id: "monthly",
+      name: "Mesečna",
+      duration: "30 dana",
+      price: "3.000 RSD",
+      featured: true,
+      perks: []
+    }
+  ]
+};
+
+
+/* Injektuj polje za broj telefona u auth modal ako nedostaje. */
+(function () {
+  function inject() {
+    var form = document.getElementById('authForm');
+    if (!form) return;
+    var emailField = form.querySelector('[name="email"]') || document.getElementById('authEmail');
+    if (!emailField) return;
+    if (document.getElementById('authPhoneField')) return;
+    var label = document.createElement('label');
+    label.id = 'authPhoneField';
+    label.innerHTML = '<span>Broj telefona</span><input type="tel" name="phone" id="authPhone" placeholder="+381..." autocomplete="tel">';
+    label.style.display = 'none';
+    if (emailField.parentNode) emailField.parentNode.insertBefore(label, emailField.nextSibling);
+    var emailLabel = document.querySelector('label[for="authEmail"]') || (emailField.previousElementSibling);
+  }
+  function updateAuthLabels(mode) {
+    var phoneField = document.getElementById('authPhoneField');
+    if (mode === 'register') {
+      if (phoneField) phoneField.style.display = '';
+    } else {
+      if (phoneField) phoneField.style.display = 'none';
+    }
+  }
+  window.updateAuthLabels = updateAuthLabels;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inject);
+  else inject();
+})();
+
+/* Zamijeni brend u headeru naslovom. */
+(function () {
+  function run() {
+    var brand = document.querySelector('.brand');
+    if (brand) {
+      brand.textContent = 'Dobrodošli na zvanični sajt GELUK.';
+      brand.style.fontSize = '16px';
+      brand.style.fontWeight = '700';
+    }
+    var heroH1 = document.querySelector('.hero h1');
+    if (heroH1) heroH1.remove();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
+})();
+
+/* Preuredi VIP sekciju. */
+(function () {
+  function run() {
+    var vipSection = document.getElementById('vipklub');
+    if (vipSection) {
+      var container = vipSection.querySelector('.container');
+      var statsEl = document.getElementById('vipStats');
+      if (container) {
+        var wrap = document.createElement('div');
+        wrap.className = 'plans-grid';
+        wrap.style.marginBottom = '24px';
+        wrap.innerHTML =
+          '<article class="plan-card" data-plan-cta="weekly" style="cursor:pointer">' +
+            '<button class="btn btn-ghost" type="button" data-plan-cta="weekly">7 dana/1000 din</button>' +
+          '</article>' +
+          '<article class="plan-card is-featured" data-plan-cta="monthly" style="cursor:pointer">' +
+            '<span class="plan-flag">Najpopularnije</span>' +
+            '<button class="btn btn-gold" type="button" data-plan-cta="monthly">30 dana/2000 din</button>' +
+          '</article>';
+        if (statsEl && statsEl.parentNode === container) {
+          container.insertBefore(wrap, statsEl);
+        } else {
+          container.insertBefore(wrap, container.firstChild ? container.firstChild.nextSibling : null);
+        }
+        wrap.querySelectorAll('article[data-plan-cta]').forEach(function (card) {
+          card.addEventListener('click', function (e) {
+            e.preventDefault();
+            if (window.handlePlanClick) window.handlePlanClick(card.getAttribute('data-plan-cta'));
+          });
+        });
+      }
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
+})();
+
