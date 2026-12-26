@@ -444,37 +444,48 @@
 
   /* ---------- Izbor: jedan tip, tiket 5-10, Ludi tiket ---------- */
 
-  function pickSingleTip(models) {
+  /* GELUK: pomeranje izbora da dnevna ponuda ne bude ista kao na starom sajtu.
+   * Stari sajt uvek uzima prvog kandidata (indeks 0). GELUK uzima kandidata
+   * sa pomerenim indeksom (1 ili 2, u zavisnosti od datuma ponude).
+   * Kandidati su isti, filter i kvote iz modela su isti. */
+  function gelukPickIndex(dateStr, count) {
+    if (count <= 1) return 0;
+    const day = Number(String(dateStr || belgradeDate()).slice(8, 10)) || 0;
+    return 1 + (day % Math.min(2, count - 1));
+  }
+
+  function gelukRotate(list, dateStr) {
+    if (!list || list.length <= 1) return list || [];
+    const skip = gelukPickIndex(dateStr, list.length);
+    return list.slice(skip).concat(list.slice(0, skip));
+  }
+
+  function pickSingleTip(models, dateStr) {
     const withData = models.filter((m) => m.homeStats && m.awayStats);
-    const evaluate = (list) => {
-      let best = null;
+    const rank = (list, filterFn, scoreFn) => {
+      const out = [];
       list.forEach((m) => {
         m.picks.forEach((p) => {
-          if (p.prob >= 0.50 && p.prob <= 0.70) {
-            const score = p.prob + (m.homeStats && m.awayStats ? 0.03 : 0);
-            if (!best || score > best.score) best = { model: m, pick: p, score };
-          }
+          if (filterFn(p)) out.push({ model: m, pick: p, score: scoreFn(m, p) });
         });
       });
-      return best;
+      // Isti redosled kao na starom sajtu: najbolji skor prvi (stabilno).
+      return out.map((c, i) => ({ c, i }))
+        .sort((a, b) => (b.c.score - a.c.score) || (a.i - b.i))
+        .map((x) => x.c);
     };
-    let best = evaluate(withData);
-    if (!best) best = evaluate(models);
-    if (!best) {
-      models.forEach((m) => {
-        m.picks.forEach((p) => {
-          if (p.odds >= 1.4 && (!best || p.prob > best.pick.prob)) best = { model: m, pick: p, score: p.prob };
-        });
-      });
+    const tiers = [
+      rank(withData, (p) => p.prob >= 0.50 && p.prob <= 0.70, (m, p) => p.prob + 0.03),
+      rank(models, (p) => p.prob >= 0.50 && p.prob <= 0.70, (m, p) => p.prob + (m.homeStats && m.awayStats ? 0.03 : 0)),
+      rank(models, (p) => p.odds >= 1.4, (m, p) => p.prob),
+      rank(models, () => true, (m, p) => p.prob)
+    ];
+    for (let t = 0; t < tiers.length; t++) {
+      const list = tiers[t];
+      if (!list.length) continue;
+      return list[gelukPickIndex(dateStr, list.length)] || list[0];
     }
-    if (!best) {
-      models.forEach((m) => {
-        m.picks.forEach((p) => {
-          if (!best || p.prob > best.pick.prob) best = { model: m, pick: p, score: p.prob };
-        });
-      });
-    }
-    return best;
+    return null;
   }
 
   /* Predlozi tipova po kriterijumima iz analize. Svaki predlog nosi razlog
@@ -518,7 +529,7 @@
     return out;
   }
 
-  function buildStandardTicket(models, excludeKey) {
+  function buildStandardTicket(models, excludeKey, dateStr) {
     const makeCands = (list, minOdds, maxOdds) => {
       const out = [];
       list.forEach((m) => {
@@ -553,24 +564,26 @@
     const without = models.filter((m) => m.fixture.key !== excludeKey);
     const base = without.length ? without : models;
     // Prvo biramo mečeve i tipove koji zadovoljavaju njene kriterijume iz analize.
+    // GELUK: redosled kandidata je pomeren po datumu (kao kod dnevnog tipa),
+    // pa tiket nije isti kao na starom sajtu.
     const crit = buildCriteriaCandidates(base);
-    let res = run(crit.filter((c) => c.pick.odds >= 1.45 && c.pick.odds <= 2.45)
-      .sort((a, b) => b.pick.prob - a.pick.prob));
+    let res = run(gelukRotate(crit.filter((c) => c.pick.odds >= 1.45 && c.pick.odds <= 2.45)
+      .sort((a, b) => b.pick.prob - a.pick.prob), dateStr));
     if (!res) {
-      res = run(crit.filter((c) => c.pick.odds >= 1.35 && c.pick.odds <= 3.2)
-        .sort((a, b) => b.pick.prob - a.pick.prob));
+      res = run(gelukRotate(crit.filter((c) => c.pick.odds >= 1.35 && c.pick.odds <= 3.2)
+        .sort((a, b) => b.pick.prob - a.pick.prob), dateStr));
     }
     // Ako kriterijumi ne daju dovoljno parova, širi izbor (i dalje iz modela).
     if (!res) {
-      const cands = makeCands(without.length >= 4 ? without : models, 1.45, 2.45)
-        .sort((a, b) => b.pick.prob - a.pick.prob);
+      const cands = gelukRotate(makeCands(without.length >= 4 ? without : models, 1.45, 2.45)
+        .sort((a, b) => b.pick.prob - a.pick.prob), dateStr);
       res = run(cands);
     }
     if (!res) {
-      res = run(makeCands(models, 1.30, 4.0).sort((a, b) => b.pick.prob - a.pick.prob));
+      res = run(gelukRotate(makeCands(models, 1.30, 4.0).sort((a, b) => b.pick.prob - a.pick.prob), dateStr));
     }
     if (!res) {
-      res = run(makeCands(models, 1.30, 4.0).sort((a, b) => b.pick.odds - a.pick.odds));
+      res = run(gelukRotate(makeCands(models, 1.30, 4.0).sort((a, b) => b.pick.odds - a.pick.odds), dateStr));
     }
     if (res) res.legs.sort((a, b) => String(a.model.fixture.time || '').localeCompare(String(b.model.fixture.time || '')));
     return res;
@@ -660,7 +673,7 @@
     return cands;
   }
 
-  function selectLudiLegs(cands) {
+  function selectLudiLegs(cands, dateStr) {
     const familyOf = (c) => {
       const parts = c.pick.parts || [];
       if (parts.some((p) => String(p).indexOf('HTFT:') === 0)) return 'htft';
@@ -671,9 +684,11 @@
       return 'other';
     };
     const pickLegs = (minOdds, maxOdds, target) => {
-      const list = cands
+      // GELUK: isti kandidati i opsezi kvota, ali redosled je pomeren po
+      // datumu, pa Ludi tiket nije isti kao na starom sajtu.
+      const list = gelukRotate(cands
         .filter((c) => c.pick.odds >= minOdds && c.pick.odds <= maxOdds)
-        .sort((a, b) => b.pick.prob - a.pick.prob);
+        .sort((a, b) => b.pick.prob - a.pick.prob), dateStr);
       const legs = [], used = {};
       // Prvo najverovatnija kombinacija iz svake porodice (HT/FT, kombinacija,
       // GG/3+), da Ludi tiket bude raznovrstan.
@@ -693,9 +708,9 @@
     if (legs.length < 3) {
       const used = {};
       legs.forEach((c) => { used[c.model.fixture.key] = true; });
-      const more = cands
+      const more = gelukRotate(cands
         .filter((c) => c.pick.odds >= 2.0 && c.pick.odds <= 8 && !used[c.model.fixture.key])
-        .sort((a, b) => b.pick.prob - a.pick.prob);
+        .sort((a, b) => b.pick.prob - a.pick.prob), dateStr);
       for (let i = 0; i < more.length && legs.length < 3; i++) {
         if (used[more[i].model.fixture.key]) continue;
         legs.push(more[i]); used[more[i].model.fixture.key] = true;
@@ -705,10 +720,10 @@
     return legs;
   }
 
-  function buildLudiTicket(models) {
+  function buildLudiTicket(models, dateStr) {
     // Prvo Ludi tiket iz kriterijuma analize; generičke kombinacije su samo rezerva.
-    let legs = selectLudiLegs(buildLudiCriteriaCandidates(models));
-    if (legs.length < 2) legs = selectLudiLegs(buildLudiGenericCandidates(models));
+    let legs = selectLudiLegs(buildLudiCriteriaCandidates(models), dateStr);
+    if (legs.length < 2) legs = selectLudiLegs(buildLudiGenericCandidates(models), dateStr);
     if (legs.length < 2) return null;
     legs.sort((a, b) => String(a.model.fixture.time || '').localeCompare(String(b.model.fixture.time || '')));
     const total = round2(legs.reduce((t, c) => t * c.pick.odds, 1));
@@ -1316,9 +1331,9 @@
     const results = dedupeResults(resultSettled.flatMap((x) => (x.status === 'fulfilled' ? x.value : [])));
 
     const models = fixtures.map((f) => buildModel(f, results));
-    const single = pickSingleTip(models);
-    const ticket = single ? buildStandardTicket(models, single.model.fixture.key) : buildStandardTicket(models, null);
-    const ludi = buildLudiTicket(models);
+    const single = pickSingleTip(models, date);
+    const ticket = single ? buildStandardTicket(models, single.model.fixture.key, date) : buildStandardTicket(models, null, date);
+    const ludi = buildLudiTicket(models, date);
 
     const offer = { offer_date: date, single_tip: null, standard_ticket: null, ludi_ticket: null };
     if (single) {
