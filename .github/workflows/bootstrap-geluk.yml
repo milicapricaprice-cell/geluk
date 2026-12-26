@@ -25,71 +25,44 @@ jobs:
           curl -sSL -o /tmp/geluk_src.tar.gz https://codeload.github.com/milicapricaprice-cell/milica-geluk-tips/tar.gz/b2cd4560a4b1a8f589615a05bb04f9af74bb7e11
           tar -xzf /tmp/geluk_src.tar.gz -C /tmp/geluk_build --strip-components=1
           cat > /tmp/transform.py <<'PYEOF'
-          import os, re, shutil
-
+          import os, re
           ROOT = '/tmp/geluk_build'
-
-          # Old one-off patch workflows belong to the old repo only.
           for f in ['apply_merge_stats.yml', 'apply_small_edits.yml', 'restore_app.yml', 'remove_plan_text.yml']:
               p = os.path.join(ROOT, '.github/workflows', f)
               if os.path.exists(p):
                   os.remove(p)
-
           files = []
           for dp, dn, fn in os.walk(ROOT):
               for f in fn:
                   p = os.path.join(dp, f)
                   if p.endswith(('.html', '.css', '.js', '.md', '.sql', '.yml', '.mjs')):
                       files.append(p)
-
           hexmap = {
-              '#07110f': '#120708',
-              '#0a1714': '#1a0a0b',
-              '#0f211c': '#241012',
-              '#132a23': '#2e1316',
-              '#0b1a16': '#1a0a0b',
-              '#142a23': '#2e1316',
-              '#0c1a16': '#1a0a0b',
-              '#0f201c': '#241012',
-              '#0b1815': '#120708',
-              '#0e211c': '#241012',
-              '#03120c': '#ffffff',
-              '#1fc98a': '#e53935',
-              '#0f8f61': '#b71c1c',
-              '#f3f7f5': '#f7f3f3',
-              '#9fb4ad': '#b4a2a2',
-              '#dbe7e1': '#e9dbdb',
-              '#c3d1cc': '#cbbaba',
-              '#e9efe9': '#f1e7e7',
+              '#07110f': '#120708', '#0a1714': '#1a0a0b', '#0f211c': '#241012', '#132a23': '#2e1316',
+              '#0b1a16': '#1a0a0b', '#142a23': '#2e1316', '#0c1a16': '#1a0a0b', '#0f201c': '#241012',
+              '#0b1815': '#120708', '#0e211c': '#241012', '#03120c': '#ffffff', '#1fc98a': '#e53935',
+              '#0f8f61': '#b71c1c', '#f3f7f5': '#f7f3f3', '#9fb4ad': '#b4a2a2', '#dbe7e1': '#e9dbdb',
+              '#c3d1cc': '#cbbaba', '#e9efe9': '#f1e7e7',
           }
           rgbamap = [
-              ('rgba(31, 201, 138,', 'rgba(229, 57, 53,'),
-              ('rgba(31,201,138,', 'rgba(229,57,53,'),
-              ('rgba(10, 23, 20,', 'rgba(26, 10, 11,'),
-              ('rgba(19, 42, 35,', 'rgba(46, 19, 22,'),
-              ('rgba(15, 33, 28,', 'rgba(36, 15, 18,'),
-              ('rgba(7, 17, 15,', 'rgba(18, 7, 8,'),
-              ('rgba(2, 8, 7,', 'rgba(8, 2, 3,'),
-              ('rgba(159, 180, 173,', 'rgba(180, 162, 162,'),
+              ('rgba(31, 201, 138,', 'rgba(229, 57, 53,'), ('rgba(31,201,138,', 'rgba(229,57,53,'),
+              ('rgba(10, 23, 20,', 'rgba(26, 10, 11,'), ('rgba(19, 42, 35,', 'rgba(46, 19, 22,'),
+              ('rgba(15, 33, 28,', 'rgba(36, 15, 18,'), ('rgba(7, 17, 15,', 'rgba(18, 7, 8,'),
+              ('rgba(2, 8, 7,', 'rgba(8, 2, 3,'), ('rgba(159, 180, 173,', 'rgba(180, 162, 162,'),
           ]
           textmap = [
-              ('MILICA GELUK', 'GELUK'),
-              ('Milica Geluk', 'GELUK'),
-              ('Milice Geluk', 'GELUK'),
+              ('MILICA GELUK', 'GELUK'), ('Milica Geluk', 'GELUK'), ('Milice Geluk', 'GELUK'),
               ('Milica objavljuje', 'GELUK objavljuje'),
               ('https://milicapricaprice-cell.github.io/milica-geluk-tips/', 'https://milicapricaprice-cell.github.io/geluk/'),
-              ('admin@milicageluk.rs', 'admin@geluk.rs'),
-              ('clan@milicageluk.rs', 'clan@geluk.rs'),
+              ('admin@milicageluk.rs', 'admin@geluk.rs'), ('clan@milicageluk.rs', 'clan@geluk.rs'),
               ('MilicaAdmin2026!', 'GelukAdmin2026!'),
           ]
-
           for p in files:
               s = open(p, encoding='utf-8').read()
               orig = s
               if p.endswith(('styles.css', 'kontakt.css', 'analiza.css')):
-                  lines = s.split('\n')
                   out = []
-                  for ln in lines:
+                  for ln in s.split('\n'):
                       if any(k in ln for k in ['.form-success {', '.contact-status.is-success {', '.outcome-win {', '.an-state-done {']):
                           out.append('@@PROTECT@@' + ln + '@@ENDPROTECT@@')
                       else:
@@ -108,13 +81,11 @@ jobs:
                   s = s.replace('rgba(229,57,53,.6)!important', 'rgba(31,201,138,.6)!important').replace('rgba(229,57,53,.22)', 'rgba(31,201,138,.22)')
               if s != orig:
                   open(p, 'w', encoding='utf-8').write(s)
-
           p = os.path.join(ROOT, 'config.js')
           s = open(p, encoding='utf-8').read()
           s = s.replace('SUPABASE_URL: "https://tcpgwvnaaetpmffghhpe.supabase.co"', 'SUPABASE_URL: "https://eglkpdgqryvchfkpswpt.supabase.co"')
           s = re.sub(r'SUPABASE_ANON_KEY: "[^"]+"', 'SUPABASE_ANON_KEY: "sb_publishable_L3Hw821n42dZTnAECJgcQQ_WD4NmLhE"', s)
           open(p, 'w', encoding='utf-8').write(s)
-
           p = os.path.join(ROOT, 'index.html')
           s = open(p, encoding='utf-8').read()
           s = s.replace("fill='%230b1a16'", "fill='%231a0a0b'")
@@ -131,34 +102,22 @@ jobs:
               assert a in s, a
               s = s.replace(a, b)
           open(p, 'w', encoding='utf-8').write(s)
-
-          p = os.path.join(ROOT, '.github/workflows/deploy.yml')
-          s = open(p, encoding='utf-8').read()
-          old = '      - name: Configure Pages\n        uses: actions/configure-pages@v5\n'
-          new = '      - name: Configure Pages\n        uses: actions/configure-pages@v5\n        with:\n          enablement: true\n'
-          assert old in s
-          s = s.replace(old, new)
-          open(p, 'w', encoding='utf-8').write(s)
-
           p = os.path.join(ROOT, 'facebook.js')
           s = open(p, encoding='utf-8').read().replace('(radi Milica u Supabase', '(radi administrator u Supabase')
           open(p, 'w', encoding='utf-8').write(s)
-
           p = os.path.join(ROOT, 'styles.css')
           s = open(p, encoding='utf-8').read().replace('Tamna paleta: duboko zelena, smaragdna i zlatna.', 'Tamna paleta: duboko crvena, crvena i zlatna.')
           open(p, 'w', encoding='utf-8').write(s)
-
           p = os.path.join(ROOT, 'analiza.css')
           s = open(p, encoding='utf-8').read().replace('Ista tamno-zelena i zlatna paleta kao ostatak sajta.', 'Ista tamno-crvena i zlatna paleta kao ostatak sajta.')
           open(p, 'w', encoding='utf-8').write(s)
-
           readme = '\n'.join(["# GELUK | Football Tips", "", "Zvani\u010dni sajt GELUK za fudbalske tipove i analize.", "", "- Adresa: https://milicapricaprice-cell.github.io/geluk/", "- Baza: Supabase projekat `eglkpdgqryvchfkpswpt` (URL i javni klju\u010d su u `config.js`)", "- Admin email: milicapricaprice@gmail.com", "- Tema: crvena (glavni fajl stilova je `styles.css`)", "", "## \u0160ta sajt radi", "", "- Besplatni i VIP fudbalski tipovi (admin ih unosi kroz admin panel)", "- Dnevni automatski predlozi (tip, tiket i Ludi tiket) sa uspe\u0161no\u0161\u0107u", "- Analiza utakmica (3+, GG, H1 GG, nizovi, H2H, nere\u0161eni, Under)", "- VIP klub i \u010dlanarine", "- Nalog sa registracijom preko email-a ili broja telefona i reset lozinke", "- Obave\u0161tenja (zvonce i obave\u0161tenja u pregleda\u010du)", "- Statistika poseta sajta", "- Deljenje sajta (Facebook, Instagram, poruka, kopiranje linka)", "- Kontakt forma i zahtevi za \u010dlanstvo", "- Prijava preko Fejsbuka (dugme postoji; provajder treba uklju\u010diti u Supabase i napraviti Facebook aplikaciju)", "", "## Fajlovi", "", "- `index.html` \u2014 glavna stranica i u\u010ditavanje skripti (verzije `?v=` za ke\u0161)", "- `styles.css`, `analiza.css`, `kontakt.css` \u2014 stilovi", "- `config.js` \u2014 Supabase URL i javni klju\u010d, kontakt email, planovi", "- `app.js`, `telefon.js`, `dnevna.js`, `analiza.js`, `obavestenja.js`, `kontakt.js`, `podeli.js`, `status.js`, `visits.js`, `autofill.js`, `facebook.js` \u2014 funkcionalnosti", "- `supabase/migrations/` \u2014 SQL migracije baze (\u0161ema, RLS politike, RPC funkcije)", "- `.github/workflows/deploy.yml` \u2014 objavljivanje na GitHub Pages", "", "## Objavljivanje", "", "Svaki push na granu `main` pokre\u0107e GitHub Actions i objavljuje sajt na GitHub Pages.", "", "## Bezbednost", "", "U kodu je samo javni (publishable/anon) Supabase klju\u010d. `service_role` / secret klju\u010d se nikada ne stavlja u sajt.", ""]) + '\n'
           open(os.path.join(ROOT, 'README.md'), 'w', encoding='utf-8').write(readme)
           print('Transform done.')
 
           PYEOF
           python3 /tmp/transform.py
-          rsync -a --delete --exclude .git /tmp/geluk_build/ ./
+          rsync -a --delete --exclude .git --exclude .github /tmp/geluk_build/ ./
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add -A
