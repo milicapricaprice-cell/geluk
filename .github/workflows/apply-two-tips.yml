@@ -1,0 +1,31 @@
+name: Apply GELUK two daily tips
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/apply-two-tips.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply patch and push
+        run: |
+          set -e
+          base64 -d geluk_two_tips.b64 | gunzip > /tmp/geluk_two_tips.patch
+          git apply /tmp/geluk_two_tips.patch
+          node --check dnevna.js
+          grep -n 'dnevna.js?v=' index.html
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -f geluk_two_tips.b64
+          git add dnevna.js index.html README.md supabase/migrations/20270101000001_two_daily_tips.sql
+          git commit -m "GELUK: two daily tips (before 15:00 and from 15:00)"
+          git push
