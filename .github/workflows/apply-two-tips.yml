@@ -19,13 +19,13 @@ jobs:
       - name: Apply patch and push
         run: |
           set -e
-          gunzip -c geluk_two_tips.b64 > /tmp/geluk_two_tips.patch
+          grep -h -v '^#' geluk_tt_part*.txt | tr -d '\n' | base64 -d | gunzip > /tmp/geluk_two_tips.patch
           git apply /tmp/geluk_two_tips.patch
           node --check dnevna.js
           grep -n 'dnevna.js?v=' index.html
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          rm -f geluk_two_tips.b64
-          git add dnevna.js index.html README.md supabase/migrations/20270101000001_two_daily_tips.sql
+          rm -f geluk_two_tips.b64 geluk_tt_part00.txt geluk_tt_part01.txt geluk_tt_part02.txt geluk_tt_part03.txt
+          git add -A
           git commit -m "GELUK: two daily tips (before 15:00 and from 15:00)"
           git push
