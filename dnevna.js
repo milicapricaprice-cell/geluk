@@ -148,6 +148,34 @@
     return fmtDateSr(dateStr) + (t ? ' ' + t : '');
   }
 
+  /* GELUK: termin utakmice po vremenu početka u Evropi/Belgradu.
+   * Izvor (Open Matchday) daje vreme u CET-1 (UTC+1), pa se prvo preračuna u UTC,
+   * a onda u vreme Beograda. */
+  function fixtureBelgradeMinutes(fixture) {
+    const f = fixture || {};
+    const m = String(f.date || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const t = /^(\d{1,2}):(\d{2})$/.test(String(f.time || '')) ? String(f.time) : '';
+    if (!t) return null;
+    const hm = t.split(':').map(Number);
+    const utc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hm[0] - 1, hm[1] || 0);
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Belgrade', hour: '2-digit', minute: '2-digit', hour12: false
+    }).formatToParts(new Date(utc));
+    const pick = (type) => Number((parts.find((p) => p.type === type) || {}).value || 0);
+    return pick('hour') * 60 + pick('minute');
+  }
+
+  // Pre 15:00 = prepodnevni termin; 15:00 i posle = popodnevni termin.
+  function slotOfFixture(fixture) {
+    const mins = fixtureBelgradeMinutes(fixture);
+    return mins != null && mins < 15 * 60 ? 'morning' : 'afternoon';
+  }
+
+  function slotLabel(slot) {
+    return slot === 'morning' ? 'do 15:00' : 'posle 15:00';
+  }
+
   function samePair(a, b, c, d) {
     return (norm(a) === norm(c) && norm(b) === norm(d)) || (norm(a) === norm(d) && norm(b) === norm(c));
   }
@@ -488,6 +516,40 @@
     return null;
   }
 
+  function singleTipObject(single, slot) {
+    return {
+      slot: slot,
+      match: matchInfo(single.model.fixture), market: single.pick.key, label: single.pick.label,
+      odds: single.pick.odds, prob: round2(single.pick.prob),
+      analysis: formatAnalysis(single.model, single.pick)
+    };
+  }
+
+  /* GELUK: po jedan najsigurniji tip za svaki termin (ista formula kao do sada).
+   * Ako u terminu nema utakmice, slot se ne izmišlja — beleži se da nema uslova. */
+  function pickSlotTips(models, dateStr) {
+    const groups = { morning: [], afternoon: [] };
+    models.forEach((m) => { groups[slotOfFixture(m.fixture)].push(m); });
+    const out = {};
+    ['morning', 'afternoon'].forEach((slot) => {
+      if (!groups[slot].length) {
+        out[slot] = {
+          none: true,
+          reason: slot === 'morning'
+            ? 'Danas nema utakmica koje počinju pre 15:00.'
+            : 'Danas nema utakmica koje počinju u 15:00 ili posle 15:00.'
+        };
+        return;
+      }
+      const single = pickSingleTip(groups[slot], dateStr);
+      out[slot] = single ? singleTipObject(single, slot) : {
+        none: true,
+        reason: slot === 'morning' ? 'Za termin do 15:00 nema uslova.' : 'Za termin posle 15:00 nema uslova.'
+      };
+    });
+    return out;
+  }
+
   /* Predlozi tipova po kriterijumima iz analize. Svaki predlog nosi razlog
    * (koji kriterijum je ispunjen), a kvota je uvek iz modela. Imena timova i
    * parovi su tačno oni iz rasporeda (ista baza kao analiza.js). */
@@ -561,7 +623,8 @@
       }
       return (total >= 5 && total <= 10 && legs.length >= 2) ? { legs, total } : null;
     };
-    const without = models.filter((m) => m.fixture.key !== excludeKey);
+    const excludeKeys = Array.isArray(excludeKey) ? excludeKey : (excludeKey ? [excludeKey] : []);
+    const without = models.filter((m) => excludeKeys.indexOf(m.fixture.key) === -1);
     const base = without.length ? without : models;
     // Prvo biramo mečeve i tipove koji zadovoljavaju njene kriterijume iz analize.
     // GELUK: redosled kandidata je pomeren po datumu (kao kod dnevnog tipa),
@@ -884,12 +947,14 @@
     return n + ' tipova';
   }
 
-  function singleCardHtml(single, outcome) {
+  function singleCardHtml(single, outcome, slot) {
     const m = single.match || {};
-    const shareId = 'auto-single-' + (m.home || '') + '-' + (m.away || '') + '-' + (m.date || '');
+    const slotText = slotLabel(slot || slotOfFixture(m));
+    const shareId = 'auto-single-' + (slot || 'day') + '-' + (m.home || '') + '-' + (m.away || '') + '-' + (m.date || '');
     const shareText = [
       m.home + ' – ' + m.away, single.label ? 'Tip: ' + single.label : '',
       'Kvota: ' + Number(single.odds).toFixed(2),
+      'Termin: ' + slotText,
       m.date ? 'Početak: ' + fmtKickoff(m.date, m.time) : '',
       single.analysis || ''
     ].filter(Boolean).join('\n\n');
@@ -900,6 +965,7 @@
     return (
       '<article class="tip-card auto-card" id="' + esc(shareId) + '">' +
         '<div class="tip-top"><span class="auto-badges"><span class="auto-badge">Dnevni free tip</span>' +
+          '<span class="auto-badge">' + esc(slotText) + '</span>' +
           (outcome ? outcomeBadge(outcome) : '') + '</span>' +
           '<span class="tip-comp">' + esc(m.league || 'Takmičenje') + '</span></div>' +
         '<h3 class="tip-title">' + esc(m.home) + ' – ' + esc(m.away) + '</h3>' +
@@ -1048,18 +1114,52 @@
     const out = o.outcomes || {};
     const rows = [];
     const dayKey = String(o.offer_date || '');
+    const dayTips = [];
+    const covered = {};
+    if (o.morning_tip && !o.morning_tip.none) {
+      dayTips.push({ slot: 'morning', tip: o.morning_tip, outcome: out.morning });
+      covered.morning = true;
+    }
+    if (o.afternoon_tip && !o.afternoon_tip.none) {
+      dayTips.push({ slot: 'afternoon', tip: o.afternoon_tip, outcome: out.afternoon });
+      covered.afternoon = true;
+    }
+    // Stari redovi (do 31.12.2026) imaju samo single_tip; termin se određuje iz vremena početka.
     if (o.single_tip) {
-      const m = o.single_tip.match || {};
-      const singleId = 'auto-single-' + (m.home || '') + '-' + (m.away || '') + '-' + (m.date || '');
+      const slot = slotOfFixture(o.single_tip.match);
+      if (!covered[slot]) {
+        dayTips.push({ slot: slot, tip: o.single_tip, outcome: out.single });
+        covered[slot] = true;
+      }
+    }
+    dayTips.sort((a, b) => (a.slot === 'morning' ? 0 : 1) - (b.slot === 'morning' ? 0 : 1));
+    dayTips.forEach((item) => {
+      const tip = item.tip;
+      const m = tip.match || {};
+      const singleId = 'auto-single-' + item.slot + '-' + (m.home || '') + '-' + (m.away || '') + '-' + (m.date || '');
       const singleShare = registerShare(singleId, [
-        m.home + ' – ' + m.away, o.single_tip.label ? 'Tip: ' + o.single_tip.label : '',
-        'Kvota: ' + Number(o.single_tip.odds).toFixed(2),
+        m.home + ' – ' + m.away, tip.label ? 'Tip: ' + tip.label : '',
+        'Kvota: ' + Number(tip.odds).toFixed(2),
+        'Termin: ' + slotLabel(item.slot),
         m.date ? 'Početak: ' + fmtKickoff(m.date, m.time) : '',
-        o.single_tip.analysis || ''
+        tip.analysis || ''
       ].filter(Boolean).join('\n\n'));
-      rows.push(historyRowHtml('Dnevni tip', false,
-        m.home + ' – ' + m.away + ': ' + o.single_tip.label + ' @ ' + Number(o.single_tip.odds).toFixed(2),
-        null, out.single, null, singleShare));
+      rows.push(historyRowHtml('Dnevni tip (' + slotLabel(item.slot) + ')', false,
+        m.home + ' – ' + m.away + ': ' + tip.label + ' @ ' + Number(tip.odds).toFixed(2),
+        null, item.outcome, null, singleShare));
+    });
+    if (dayKey === today) {
+      ['morning', 'afternoon'].forEach((slot) => {
+        const tip = o[slot + '_tip'];
+        if (tip && tip.none && !covered[slot]) {
+          rows.push(
+            '<div class="auto-history-row">' +
+              '<div class="auto-history-row-main"><span class="auto-history-tag">Dnevni tip (' + esc(slotLabel(slot)) + ')</span>' +
+                '<span>' + esc(tip.reason || 'Nema utakmica u ovom terminu.') + '</span></div>' +
+            '</div>'
+          );
+        }
+      });
     }
     if (o.ht_goal_tip) {
       rows.push(htGoalCardHtml(o.ht_goal_tip, out.htGoal, dayKey, today));
@@ -1102,7 +1202,7 @@
     const all = (offers || []).slice();
     if (offer && offer.offer_date && !all.some((o) => o && o.offer_date === offer.offer_date)) all.push(offer);
     const items = all
-      .filter((o) => o && (o.single_tip || o.standard_ticket || o.ludi_ticket || (o.ht_goal_tip && !o.ht_goal_tip.none)))
+      .filter((o) => o && (o.single_tip || (o.morning_tip && !o.morning_tip.none) || (o.afternoon_tip && !o.afternoon_tip.none) || o.standard_ticket || o.ludi_ticket || (o.ht_goal_tip && !o.ht_goal_tip.none)))
       .sort((a, b) => String(b.offer_date || '').localeCompare(String(a.offer_date || '')));
     if (!items.length) {
       listEl.insertAdjacentHTML('beforeend',
@@ -1126,17 +1226,42 @@
     ].filter(Boolean).join('\n\n');
   }
 
-  function statFor(rows, key) {
+  function statFromOutcomes(list) {
     let wins = 0, losses = 0, voided = 0;
-    rows.forEach((o) => {
-      const v = (o && o.outcomes) || {};
-      const outcome = v[key];
+    (list || []).forEach((outcome) => {
       if (outcome === 'dobitak') wins++;
       else if (outcome === 'gubitak') losses++;
       else if (outcome === 'vraceno') voided++;
     });
     const resolved = wins + losses;
     return { wins, losses, voided, resolved, pct: resolved ? Math.round((wins / resolved) * 100) : null };
+  }
+
+  function statFor(rows, key) {
+    return statFromOutcomes((rows || []).map((o) => ((o && o.outcomes) || {})[key]));
+  }
+
+  // Uspešnost dnevnih tipova: oba termina (do 15:00 i posle 15:00) + stari single_tip.
+  // Statistika se čita samo iz kolone outcomes, pa se gledaju ključevi morning/afternoon/single.
+  function dailyTipOutcomes(rows) {
+    const list = [];
+    (rows || []).forEach((o) => {
+      if (!o) return;
+      const out = o.outcomes || {};
+      if (out.morning != null) list.push(out.morning);
+      if (out.afternoon != null) list.push(out.afternoon);
+      if (out.single != null) {
+        // Stari single_tip se ne broji dvaput ako je isti termin već pokriven morning/afternoon kolonom.
+        let covered = false;
+        if (o.single_tip && o.single_tip.match) {
+          const slot = slotOfFixture(o.single_tip.match);
+          covered = (slot === 'morning' && o.morning_tip && !o.morning_tip.none) ||
+            (slot === 'afternoon' && o.afternoon_tip && !o.afternoon_tip.none);
+        }
+        if (!covered) list.push(out.single);
+      }
+    });
+    return list;
   }
 
   function statLineText(label, stat) {
@@ -1148,7 +1273,7 @@
     const el = byId('autoFreeStats');
     if (!el) return;
     const list = (rows || []).filter(Boolean);
-    const single = statFor(list, 'single');
+    const single = statFromOutcomes(dailyTipOutcomes(list));
     const ticket = statFor(list, 'ticket');
     const ludi = statFor(list, 'ludi');
     const htGoal = statFor(list, 'htGoal');
@@ -1239,10 +1364,10 @@
   function loadResultsForOffers(offers) {
     const need = {};
     offers.forEach((o) => {
-      ['single_tip', 'standard_ticket', 'ludi_ticket'].forEach((k) => {
+      ['single_tip', 'morning_tip', 'afternoon_tip', 'standard_ticket', 'ludi_ticket'].forEach((k) => {
         const part = o[k];
-        if (!part) return;
-        const legs = k === 'single_tip' ? [part] : (part.legs || []);
+        if (!part || part.none) return;
+        const legs = (k === 'single_tip' || k === 'morning_tip' || k === 'afternoon_tip') ? [part] : (part.legs || []);
         legs.forEach((leg) => {
           const m = (leg && leg.match) || {};
           if (m.folder && m.season) need[m.folder + '|' + m.season] = { folder: m.folder, season: m.season };
@@ -1322,13 +1447,24 @@
     return legsOutcomeFromLegs(resolveLegOutcomes(legs, index, isLudi));
   }
 
+  function pickOutcome(tip, index) {
+    if (!tip || !tip.match) return 'na cekanju';
+    const r = findResult(index, tip.match);
+    const v = r ? marketResult(tip.market, r) : null;
+    return v === true ? 'dobitak' : v === false ? 'gubitak' : (r ? 'vraceno' : 'na cekanju');
+  }
+
   function computeOutcomes(offer, index, backfillOnly) {
     const outcomes = Object.assign({}, offer.outcomes || {});
     if (offer.single_tip && !backfillOnly) {
-      const r = findResult(index, offer.single_tip.match);
-      const v = r ? marketResult(offer.single_tip.market, r) : null;
-      outcomes.single = v === true ? 'dobitak' : v === false ? 'gubitak' : (r ? 'vraceno' : 'na cekanju');
+      outcomes.single = pickOutcome(offer.single_tip, index);
     }
+    ['morning', 'afternoon'].forEach((slot) => {
+      const tip = offer[slot + '_tip'];
+      if (tip && !tip.none && tip.match && (!backfillOnly || outcomes[slot] == null)) {
+        outcomes[slot] = pickOutcome(tip, index);
+      }
+    });
     if (offer.ht_goal_tip && offer.ht_goal_tip.match && !offer.ht_goal_tip.none &&
       (!backfillOnly || outcomes.htGoal == null)) {
       const r = findResult(index, offer.ht_goal_tip.match);
@@ -1346,7 +1482,16 @@
       if (!Array.isArray(outcomes.ludiLegs) || outcomes.ludiLegs.length !== legOut.length) outcomes.ludiLegs = legOut;
     }
     const present = [];
-    if (offer.single_tip) present.push('single');
+    if (offer.single_tip) {
+      const singleSlot = slotOfFixture(offer.single_tip.match);
+      const coveredBySlot = (singleSlot === 'morning' && offer.morning_tip && !offer.morning_tip.none) ||
+        (singleSlot === 'afternoon' && offer.afternoon_tip && !offer.afternoon_tip.none);
+      if (!coveredBySlot) present.push('single');
+    }
+    ['morning', 'afternoon'].forEach((slot) => {
+      const tip = offer[slot + '_tip'];
+      if (tip && !tip.none && tip.match) present.push(slot);
+    });
     if (offer.ht_goal_tip && offer.ht_goal_tip.match && !offer.ht_goal_tip.none) present.push('htGoal');
     if (offer.standard_ticket) present.push('ticket');
     if (offer.ludi_ticket) present.push('ludi');
@@ -1368,6 +1513,7 @@
     if (!HAS_DB) {
       return {
         offer_date: data.offer_date, single_tip: data.single_tip,
+        morning_tip: data.morning_tip, afternoon_tip: data.afternoon_tip,
         standard_ticket: data.standard_ticket, ludi_ticket: data.ludi_ticket,
         ht_goal_tip: data.ht_goal_tip,
         outcomes: {}, resolved: false
@@ -1381,7 +1527,8 @@
         body: {
           p_offer_date: data.offer_date, p_single: data.single_tip,
           p_ticket: data.standard_ticket, p_ludi: data.ludi_ticket,
-          p_ht_goal: data.ht_goal_tip
+          p_ht_goal: data.ht_goal_tip,
+          p_morning: data.morning_tip, p_afternoon: data.afternoon_tip
         }
       });
       return Array.isArray(saved) && saved.length ? saved[0] : null;
@@ -1411,7 +1558,11 @@
       const missingLegs = (o.standard_ticket && !Array.isArray(out.ticketLegs)) ||
         (o.ludi_ticket && !Array.isArray(out.ludiLegs));
       const missingHtGoal = !!(o.ht_goal_tip && o.ht_goal_tip.match && !o.ht_goal_tip.none && out.htGoal == null);
-      return !o.resolved || missingLegs || missingHtGoal;
+      const missingSlots = ['morning_tip', 'afternoon_tip'].some((k) => {
+        const tip = o[k];
+        return !!(tip && !tip.none && tip.match && out[k.replace('_tip', '')] == null);
+      });
+      return !o.resolved || missingLegs || missingHtGoal || missingSlots;
     });
     if (!pending.length) return offers;
     let settled;
@@ -1442,7 +1593,7 @@
     };
   }
 
-  async function buildOffer() {
+  async function buildOffer(startOverride) {
     const summary = JSON.parse(await getText(BASE + 'build_summary.json'));
     const leagues = Array.isArray(summary.leagues) ? summary.leagues : [];
     const season = summary.season || '2627';
@@ -1454,7 +1605,7 @@
     const allFixtures = fixtureSettled.flatMap((x) => (x.status === 'fulfilled' ? x.value : []));
 
     // Danas; ako nema utakmica, prvi sledeći dan sa utakmicama (do 3 dana).
-    const start = belgradeDate();
+    const start = startOverride || belgradeDate();
     let date = start;
     let fixtures = [];
     for (let i = 0; i < DAYS_AHEAD; i++) {
@@ -1488,20 +1639,20 @@
     const results = dedupeResults(resultSettled.flatMap((x) => (x.status === 'fulfilled' ? x.value : [])));
 
     const models = fixtures.map((f) => buildModel(f, results));
-    const single = pickSingleTip(models, date);
-    const ticket = single ? buildStandardTicket(models, single.model.fixture.key, date) : buildStandardTicket(models, null, date);
+    // GELUK: dva dnevna tipa — jedan za utakmice pre 15:00 i jedan za utakmice od 15:00.
+    const slotTips = pickSlotTips(models, date);
+    const excludeKeys = ['morning', 'afternoon']
+      .map((s) => (slotTips[s] && slotTips[s].match ? norm(slotTips[s].match.home) + '|' + norm(slotTips[s].match.away) + '|' + String(slotTips[s].match.date || '') : null))
+      .filter(Boolean);
+    const ticket = buildStandardTicket(models, excludeKeys, date);
     const ludi = buildLudiTicket(models, date);
     const htGoal = pickHtGoalTip(models, results);
 
-    const offer = { offer_date: date, single_tip: null, standard_ticket: null, ludi_ticket: null, ht_goal_tip: null };
-    if (single) {
-      const m = matchInfo(single.model.fixture);
-      offer.single_tip = {
-        match: m, market: single.pick.key, label: single.pick.label,
-        odds: single.pick.odds, prob: round2(single.pick.prob),
-        analysis: formatAnalysis(single.model, single.pick)
-      };
-    }
+    // single_tip ostaje prazan za nove dane; koristi se samo u starim redovima.
+    const offer = {
+      offer_date: date, single_tip: null, morning_tip: slotTips.morning,
+      afternoon_tip: slotTips.afternoon, standard_ticket: null, ludi_ticket: null, ht_goal_tip: null
+    };
     if (htGoal) {
       offer.ht_goal_tip = {
         match: matchInfo(htGoal.model.fixture), market: 'H1_05',
