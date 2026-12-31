@@ -1064,6 +1064,20 @@
     if (o.ht_goal_tip) {
       rows.push(htGoalCardHtml(o.ht_goal_tip, out.htGoal, dayKey, today));
     }
+    if (o.standard_ticket && (o.standard_ticket.legs || []).length) {
+      const stdId = 'auto-tiket-' + dayKey;
+      rows.push(historyRowHtml('Tiket', false,
+        tipCountText(o.standard_ticket.legs.length) + ' • ukupna kvota ' + Number(o.standard_ticket.total).toFixed(2),
+        o.standard_ticket.legs, out.ticket, out.ticketLegs,
+        registerShare(stdId, ticketShareText('Dnevni tiket (' + fmtDateSr(o.offer_date) + ')', o.standard_ticket))));
+    }
+    if (o.ludi_ticket && (o.ludi_ticket.legs || []).length) {
+      const ludiId = 'auto-ludi-' + dayKey;
+      rows.push(historyRowHtml('Ludi tiket', true,
+        comboCountText(o.ludi_ticket.legs.length) + ' • ukupna kvota ' + Number(o.ludi_ticket.total).toFixed(2),
+        o.ludi_ticket.legs, out.ludi, out.ludiLegs,
+        registerShare(ludiId, ticketShareText('Ludi tiket (' + fmtDateSr(o.offer_date) + ')', o.ludi_ticket))));
+    }
     if (!rows.length) return '';
     return (
       '<article class="auto-history-item" data-feed="auto" data-feed-date="' + esc(dayKey) + '">' +
@@ -1088,7 +1102,7 @@
     const all = (offers || []).slice();
     if (offer && offer.offer_date && !all.some((o) => o && o.offer_date === offer.offer_date)) all.push(offer);
     const items = all
-      .filter((o) => o && (o.single_tip || (o.ht_goal_tip && !o.ht_goal_tip.none)))
+      .filter((o) => o && (o.single_tip || o.standard_ticket || o.ludi_ticket || (o.ht_goal_tip && !o.ht_goal_tip.none)))
       .sort((a, b) => String(b.offer_date || '').localeCompare(String(a.offer_date || '')));
     if (!items.length) {
       listEl.insertAdjacentHTML('beforeend',
@@ -1135,10 +1149,14 @@
     if (!el) return;
     const list = (rows || []).filter(Boolean);
     const single = statFor(list, 'single');
+    const ticket = statFor(list, 'ticket');
+    const ludi = statFor(list, 'ludi');
     const htGoal = statFor(list, 'htGoal');
-    const anyResolved = single.resolved || htGoal.resolved;
+    const anyResolved = single.resolved || ticket.resolved || ludi.resolved || htGoal.resolved;
     const parts = [
       statLineText('Dnevni tip', single),
+      statLineText('Dnevni tiket', ticket),
+      statLineText('Ludi tiket', ludi),
       statLineText('Gol u prvom poluvremenu', htGoal)
     ];
     const my = freeStat || { wins: 0, losses: 0, resolved: 0, pct: null };

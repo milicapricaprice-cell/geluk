@@ -138,7 +138,7 @@
         key: 'daily:' + o.offer_date,
         type: 'daily',
         createdAt: o.created_at,
-        title: 'Nov dnevni tip i probni tip „Gol u prvom poluvremenu“',
+        title: 'Nov dnevni tip, tiket i Ludi tiket',
         body: 'Dnevna ponuda za ' + fmtDate(o.offer_date) + ' je objavljena.',
         href: '#tipovi'
       });
