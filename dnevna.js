@@ -730,6 +730,104 @@
     return { legs, total };
   }
 
+  /* ---------- Probni tip: Gol u prvom poluvremenu (1H 0,5+) ----------
+   * Maksimalno jedan takav tip dnevno. Uslovi (nad podacima Open Matchday):
+   *  1) model očekuje ukupno 3,0+ gola (lambdaH + lambdaA >= 3,0),
+   *  2) domaćin je kod kuće postizao 1,60+ gol po meču u poslednjih 5 domaćih utakmica,
+   *  3) domaćin je vodio na poluvremenu u bar 2 od poslednjih 5 domaćih utakmica (sa HT),
+   *  4) gost je gubio na poluvremenu u bar 2 od poslednjih 5 gostujućih utakmica (sa HT),
+   *  5) bar 80% utakmica sa HT rezultatom (poslednjih 5 domaćih + poslednjih 5 gostujućih)
+   *     imalo je bar jedan gol u prvom poluvremenu; potrebno je bar 4+4 utakmice sa HT.
+   * Ako nema dovoljno HT podataka, uslov nije ispunjen - podaci se ne izmišljaju. */
+
+  const HT_GOAL_MIN_EXPECTED = 3.0;
+  const HT_GOAL_HOME_SCORED_MIN = 1.6;
+  const HT_GOAL_MIN_HT_GAMES = 4;
+  const HT_GOAL_MIN_LED = 2;
+  const HT_GOAL_MIN_TRAILED = 2;
+  const HT_GOAL_MIN_SHARE = 0.8;
+
+  function hasHtScore(x) {
+    return x.ht_home !== '' && x.ht_away !== '' && x.ht_home != null && x.ht_away != null;
+  }
+
+  // Da li je meč već počeo (izvor koristi CET-1, UTC+1, za vreme početka).
+  function fixtureStarted(fixture) {
+    const d = String(fixture.date || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+    const t = /^\d{1,2}:\d{2}$/.test(String(fixture.time || '')) ? String(fixture.time) : '00:00';
+    const p = d.split('-').map(Number);
+    const hm = t.split(':').map(Number);
+    const kickoffUtc = Date.UTC(p[0], p[1] - 1, p[2], hm[0] - 1, hm[1] || 0);
+    return Date.now() >= kickoffUtc;
+  }
+
+  function htGoalStats(model, results) {
+    const f = model.fixture;
+    const beforeDate = String(f.date || '').slice(0, 10);
+    const played = results.filter((x) => x.ft_home !== '' && x.ft_away !== '' && x.ft_home != null && x.ft_away != null);
+    const homeGames = played
+      .filter((x) => norm(x.home) === norm(f.home) && (!beforeDate || !x.date || String(x.date).slice(0, 10) < beforeDate))
+      .sort(byDateDesc).slice(0, 5);
+    const awayGames = played
+      .filter((x) => norm(x.away) === norm(f.away) && (!beforeDate || !x.date || String(x.date).slice(0, 10) < beforeDate))
+      .sort(byDateDesc).slice(0, 5);
+    if (!homeGames.length || !awayGames.length) return null;
+    const expected = model.lambdaH + model.lambdaA;
+    const homeScored = homeGames.reduce((s, x) => s + Number(x.ft_home), 0) / homeGames.length;
+    const homeWithHt = homeGames.filter(hasHtScore);
+    const awayWithHt = awayGames.filter(hasHtScore);
+    const homeLed = homeWithHt.filter((x) => Number(x.ht_home) > Number(x.ht_away)).length;
+    const awayTrailed = awayWithHt.filter((x) => Number(x.ht_home) > Number(x.ht_away)).length;
+    const htGames = homeWithHt.concat(awayWithHt);
+    const goals1h = htGames.filter((x) => Number(x.ht_home) + Number(x.ht_away) >= 1).length;
+    const htTotal = htGames.length;
+    const shareRaw = htTotal ? goals1h / htTotal : 0;
+    const enoughHt = homeWithHt.length >= HT_GOAL_MIN_HT_GAMES && awayWithHt.length >= HT_GOAL_MIN_HT_GAMES;
+    const ok = expected >= HT_GOAL_MIN_EXPECTED &&
+      homeScored >= HT_GOAL_HOME_SCORED_MIN &&
+      homeLed >= HT_GOAL_MIN_LED &&
+      awayTrailed >= HT_GOAL_MIN_TRAILED &&
+      enoughHt && shareRaw >= HT_GOAL_MIN_SHARE;
+    return {
+      ok, expected: round2(expected), homeScored: round2(homeScored),
+      homeLed, homeHtGames: homeWithHt.length, homeGames: homeGames.length,
+      awayTrailed, awayHtGames: awayWithHt.length, awayGames: awayGames.length,
+      goals1h, htTotal, shareRaw, share: round2(shareRaw), enoughHt
+    };
+  }
+
+  function htGoalOdds(fixture) {
+    const raw = fixture && (fixture.odds_1h05 || fixture.odds_1h_05 || fixture.odds_ht_over05 || fixture.ht_over05);
+    const v = Number(raw);
+    return raw && isFinite(v) && v > 1 ? round2(v) : null;
+  }
+
+  function pickHtGoalTip(models, results) {
+    const cands = [];
+    models.forEach((m) => {
+      if (fixtureStarted(m.fixture)) return;
+      const stats = htGoalStats(m, results);
+      if (stats && stats.ok) cands.push({ model: m, stats });
+    });
+    // Prvo najveći procenat mečeva sa golom u 1H, pa najveći očekivani ukupni broj golova.
+    cands.sort((a, b) => (b.stats.shareRaw - a.stats.shareRaw) || (b.stats.expected - a.stats.expected) ||
+      String(a.model.fixture.time || '').localeCompare(String(b.model.fixture.time || '')) ||
+      String(a.model.fixture.home || '').localeCompare(String(b.model.fixture.home || '')));
+    return cands.length ? cands[0] : null;
+  }
+
+  function formatHtGoalAnalysis(model, stats) {
+    const f = model.fixture;
+    return f.home + ' – ' + f.away + ' (' + (f.league || 'Takmičenje') + (f.time ? ', ' + f.time : '') + '). ' +
+      'Model očekuje ukupno ' + num(stats.expected) + ' gola (domaćin ' + num(model.lambdaH) + ', gost ' + num(model.lambdaA) + '). ' +
+      'Domaćin je kod kuće postizao ' + num(stats.homeScored) + ' gol po meču u poslednjih ' + stats.homeGames +
+      ' utakmica i vodio na poluvremenu u ' + stats.homeLed + '/' + stats.homeHtGames + '. ' +
+      'Gost je gubio na poluvremenu u ' + stats.awayTrailed + '/' + stats.awayHtGames + ' poslednjih gostujućih utakmica. ' +
+      'Gol u prvom poluvremenu bio je u ' + stats.goals1h + '/' + stats.htTotal + ' utakmica sa HT rezultatom (' +
+      Math.round(stats.shareRaw * 100) + '%). Tip: bar jedan gol do poluvremena (1H 0,5+).';
+  }
+
   /* ---------- Analiza (tekst) ---------- */
 
   function formatAnalysis(model, pick) {
@@ -907,7 +1005,46 @@
     return { id: id, text: text };
   }
 
-  function historyItemHtml(o) {
+  function htGoalCardHtml(tip, outcome, dayKey, today) {
+    if (!tip) return '';
+    if (tip.none) {
+      if (dayKey !== today) return '';
+      return (
+        '<div class="auto-history-row ht-goal-none">' +
+          '<div class="auto-history-row-main"><span class="auto-history-tag">Gol u prvom poluvremenu</span>' +
+            '<span>' + esc(tip.reason || 'Danas nema uslova za novi tip.') + '</span></div>' +
+        '</div>'
+      );
+    }
+    const m = tip.match || {};
+    const label = tip.label || 'Gol u prvom poluvremenu (1H 0,5+)';
+    const shareId = 'auto-htgoal-' + (m.home || '') + '-' + (m.away || '') + '-' + (m.date || '');
+    const shareText = [
+      m.home + ' – ' + m.away,
+      'Tip: ' + label,
+      tip.odds ? 'Kvota: ' + Number(tip.odds).toFixed(2) : '',
+      m.date ? 'Početak: ' + fmtKickoff(m.date, m.time) : '',
+      tip.analysis || ''
+    ].filter(Boolean).join('\n\n');
+    registerShare(shareId, shareText);
+    return (
+      '<article class="tip-card auto-card ht-goal-card" id="' + esc(shareId) + '">' +
+        '<div class="tip-top"><span class="auto-badges"><span class="auto-badge">Gol u prvom poluvremenu</span>' +
+          '<span class="auto-badge">Probni tip</span>' + (outcome ? outcomeBadge(outcome) : '') + '</span>' +
+          '<span class="tip-comp">' + esc(m.league || 'Takmičenje') + '</span></div>' +
+        '<h3 class="tip-title">' + esc(m.home) + ' – ' + esc(m.away) + '</h3>' +
+        '<div class="tip-pick"><div><span>Tip</span><strong>' + esc(label) + '</strong></div>' +
+          (tip.odds ? '<div class="tip-odds"><span>Kvota</span><strong>' + Number(tip.odds).toFixed(2) + '</strong></div>' : '') + '</div>' +
+        '<p class="tip-analysis">' + esc(tip.analysis || '') + '</p>' +
+        '<div class="tip-foot"><span class="tip-kickoff">' + CLOCK_ICON + esc(fmtKickoff(m.date, m.time)) + '</span>' +
+          '<span class="tip-published">' + (tip.odds ? 'Kvota iz izvora' : 'Kvota nije dostupna u izvoru') + '</span>' +
+          '<button type="button" class="share-btn" data-share-id="' + esc(shareId) + '" onclick="window.shareAnalysisText(this.dataset.shareId, this)">' + SHARE_ICON + ' Podeli</button>' +
+        '</div>' +
+      '</article>'
+    );
+  }
+
+  function historyItemHtml(o, today) {
     const out = o.outcomes || {};
     const rows = [];
     const dayKey = String(o.offer_date || '');
@@ -924,19 +1061,8 @@
         m.home + ' – ' + m.away + ': ' + o.single_tip.label + ' @ ' + Number(o.single_tip.odds).toFixed(2),
         null, out.single, null, singleShare));
     }
-    if (o.standard_ticket && (o.standard_ticket.legs || []).length) {
-      const stdId = 'auto-tiket-' + dayKey;
-      rows.push(historyRowHtml('Tiket', false,
-        tipCountText(o.standard_ticket.legs.length) + ' • ukupna kvota ' + Number(o.standard_ticket.total).toFixed(2),
-        o.standard_ticket.legs, out.ticket, out.ticketLegs,
-        registerShare(stdId, ticketShareText('Dnevni tiket (' + fmtDateSr(o.offer_date) + ')', o.standard_ticket))));
-    }
-    if (o.ludi_ticket && (o.ludi_ticket.legs || []).length) {
-      const ludiId = 'auto-ludi-' + dayKey;
-      rows.push(historyRowHtml('Ludi tiket', true,
-        comboCountText(o.ludi_ticket.legs.length) + ' • ukupna kvota ' + Number(o.ludi_ticket.total).toFixed(2),
-        o.ludi_ticket.legs, out.ludi, out.ludiLegs,
-        registerShare(ludiId, ticketShareText('Ludi tiket (' + fmtDateSr(o.offer_date) + ')', o.ludi_ticket))));
+    if (o.ht_goal_tip) {
+      rows.push(htGoalCardHtml(o.ht_goal_tip, out.htGoal, dayKey, today));
     }
     if (!rows.length) return '';
     return (
@@ -962,7 +1088,7 @@
     const all = (offers || []).slice();
     if (offer && offer.offer_date && !all.some((o) => o && o.offer_date === offer.offer_date)) all.push(offer);
     const items = all
-      .filter((o) => o && (o.single_tip || o.standard_ticket || o.ludi_ticket))
+      .filter((o) => o && (o.single_tip || (o.ht_goal_tip && !o.ht_goal_tip.none)))
       .sort((a, b) => String(b.offer_date || '').localeCompare(String(a.offer_date || '')));
     if (!items.length) {
       listEl.insertAdjacentHTML('beforeend',
@@ -973,7 +1099,7 @@
     }
     const oldEmpty = listEl.querySelector('[data-feed="free-empty"]');
     if (oldEmpty) oldEmpty.remove();
-    listEl.insertAdjacentHTML('beforeend', items.map(historyItemHtml).join(''));
+    listEl.insertAdjacentHTML('beforeend', items.map((o) => historyItemHtml(o, today)).join(''));
     sortFeedList(listEl);
   }
 
@@ -1009,13 +1135,11 @@
     if (!el) return;
     const list = (rows || []).filter(Boolean);
     const single = statFor(list, 'single');
-    const ticket = statFor(list, 'ticket');
-    const ludi = statFor(list, 'ludi');
-    const anyResolved = single.resolved || ticket.resolved || ludi.resolved;
+    const htGoal = statFor(list, 'htGoal');
+    const anyResolved = single.resolved || htGoal.resolved;
     const parts = [
       statLineText('Dnevni tip', single),
-      statLineText('Dnevni tiket', ticket),
-      statLineText('Ludi tiket', ludi)
+      statLineText('Gol u prvom poluvremenu', htGoal)
     ];
     const my = freeStat || { wins: 0, losses: 0, resolved: 0, pct: null };
     const myText = my.resolved
@@ -1089,6 +1213,7 @@
       case 'HTFT:X/X': return hasHt ? (hh === ha && fh === fa) : null;
       case 'H1GG': return hasHt ? (hh > 0 && ha > 0) : null;
       case 'H2GG': return hasHt ? ((fh - hh) > 0 && (fa - ha) > 0) : null;
+      case 'H1_05': return hasHt ? (hh + ha >= 1) : null;
       default: return null;
     }
   }
@@ -1105,6 +1230,10 @@
           if (m.folder && m.season) need[m.folder + '|' + m.season] = { folder: m.folder, season: m.season };
         });
       });
+      if (o.ht_goal_tip && o.ht_goal_tip.match) {
+        const m = o.ht_goal_tip.match;
+        if (m.folder && m.season) need[m.folder + '|' + m.season] = { folder: m.folder, season: m.season };
+      }
     });
     return mapLimit(Object.keys(need), Math.min(CONCURRENCY, 6), async (key) => {
       const item = need[key];
@@ -1182,6 +1311,12 @@
       const v = r ? marketResult(offer.single_tip.market, r) : null;
       outcomes.single = v === true ? 'dobitak' : v === false ? 'gubitak' : (r ? 'vraceno' : 'na cekanju');
     }
+    if (offer.ht_goal_tip && offer.ht_goal_tip.match && !offer.ht_goal_tip.none &&
+      (!backfillOnly || outcomes.htGoal == null)) {
+      const r = findResult(index, offer.ht_goal_tip.match);
+      const v = r ? marketResult(offer.ht_goal_tip.market || 'H1_05', r) : null;
+      outcomes.htGoal = v === true ? 'dobitak' : v === false ? 'gubitak' : (r ? 'vraceno' : 'na cekanju');
+    }
     if (offer.standard_ticket) {
       const legOut = resolveLegOutcomes(offer.standard_ticket.legs || [], index, false);
       if (!backfillOnly) outcomes.ticket = legsOutcomeFromLegs(legOut);
@@ -1194,6 +1329,7 @@
     }
     const present = [];
     if (offer.single_tip) present.push('single');
+    if (offer.ht_goal_tip && offer.ht_goal_tip.match && !offer.ht_goal_tip.none) present.push('htGoal');
     if (offer.standard_ticket) present.push('ticket');
     if (offer.ludi_ticket) present.push('ludi');
     const resolved = present.length > 0 && present.every((k) => outcomes[k] && outcomes[k] !== 'na cekanju');
@@ -1215,6 +1351,7 @@
       return {
         offer_date: data.offer_date, single_tip: data.single_tip,
         standard_ticket: data.standard_ticket, ludi_ticket: data.ludi_ticket,
+        ht_goal_tip: data.ht_goal_tip,
         outcomes: {}, resolved: false
       };
     }
@@ -1225,7 +1362,8 @@
         method: 'POST',
         body: {
           p_offer_date: data.offer_date, p_single: data.single_tip,
-          p_ticket: data.standard_ticket, p_ludi: data.ludi_ticket
+          p_ticket: data.standard_ticket, p_ludi: data.ludi_ticket,
+          p_ht_goal: data.ht_goal_tip
         }
       });
       return Array.isArray(saved) && saved.length ? saved[0] : null;
@@ -1254,7 +1392,8 @@
       const out = o.outcomes || {};
       const missingLegs = (o.standard_ticket && !Array.isArray(out.ticketLegs)) ||
         (o.ludi_ticket && !Array.isArray(out.ludiLegs));
-      return !o.resolved || missingLegs;
+      const missingHtGoal = !!(o.ht_goal_tip && o.ht_goal_tip.match && !o.ht_goal_tip.none && out.htGoal == null);
+      return !o.resolved || missingLegs || missingHtGoal;
     });
     if (!pending.length) return offers;
     let settled;
@@ -1334,8 +1473,9 @@
     const single = pickSingleTip(models, date);
     const ticket = single ? buildStandardTicket(models, single.model.fixture.key, date) : buildStandardTicket(models, null, date);
     const ludi = buildLudiTicket(models, date);
+    const htGoal = pickHtGoalTip(models, results);
 
-    const offer = { offer_date: date, single_tip: null, standard_ticket: null, ludi_ticket: null };
+    const offer = { offer_date: date, single_tip: null, standard_ticket: null, ludi_ticket: null, ht_goal_tip: null };
     if (single) {
       const m = matchInfo(single.model.fixture);
       offer.single_tip = {
@@ -1343,6 +1483,23 @@
         odds: single.pick.odds, prob: round2(single.pick.prob),
         analysis: formatAnalysis(single.model, single.pick)
       };
+    }
+    if (htGoal) {
+      offer.ht_goal_tip = {
+        match: matchInfo(htGoal.model.fixture), market: 'H1_05',
+        label: 'Gol u prvom poluvremenu (1H 0,5+)',
+        odds: htGoalOdds(htGoal.model.fixture),
+        analysis: formatHtGoalAnalysis(htGoal.model, htGoal.stats),
+        stats: {
+          expected: htGoal.stats.expected, homeScored: htGoal.stats.homeScored,
+          homeLed: htGoal.stats.homeLed, homeHtGames: htGoal.stats.homeHtGames,
+          awayTrailed: htGoal.stats.awayTrailed, awayHtGames: htGoal.stats.awayHtGames,
+          goals1h: htGoal.stats.goals1h, htTotal: htGoal.stats.htTotal,
+          share: htGoal.stats.share
+        }
+      };
+    } else {
+      offer.ht_goal_tip = { none: true, reason: 'Danas nema uslova za novi tip.' };
     }
     if (ticket) {
       offer.standard_ticket = {

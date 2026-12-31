@@ -10,7 +10,7 @@ Zvanični sajt GELUK za fudbalske tipove i analize.
 ## Šta sajt radi
 
 - Besplatni i VIP fudbalski tipovi (admin ih unosi kroz admin panel)
-- Dnevni automatski predlozi (tip, tiket i Ludi tiket) sa uspešnošću
+- Dnevni automatski predlozi (dnevni tip i probni tip „Gol u prvom poluvremenu“) sa uspešnošću
 - Analiza utakmica (3+, GG, H1 GG, nizovi, H2H, nerešeni, Under)
 - VIP klub i članarine
 - Nalog sa registracijom preko email-a ili broja telefona i reset lozinke
