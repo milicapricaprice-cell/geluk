@@ -1,0 +1,58 @@
+name: Apply GELUK restore tickets
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/apply-restore-tickets.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply patch and push
+        env:
+          PATCH_GZ_B64: |-
+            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
+            s/GLOd36G9kw0EwiFAAA
+        run: |
+          set -e
+          echo "$PATCH_GZ_B64" | base64 -d | gunzip > /tmp/geluk_tickets.patch
+          git apply /tmp/geluk_tickets.patch
+          node --check dnevna.js
+          grep -n 'dnevna.js?v=' index.html
+          grep -n 'obavestenja.js?v=' index.html
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dnevna.js index.html obavestenja.js README.md
+          git commit -m "GELUK: restore daily standard and Ludi tickets"
+          git push
