@@ -19,7 +19,7 @@ jobs:
       - name: Apply patch and push
         run: |
           set -e
-          base64 -d geluk_two_tips.b64 | gunzip > /tmp/geluk_two_tips.patch
+          gunzip -c geluk_two_tips.b64 > /tmp/geluk_two_tips.patch
           git apply /tmp/geluk_two_tips.patch
           node --check dnevna.js
           grep -n 'dnevna.js?v=' index.html
