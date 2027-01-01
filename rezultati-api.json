@@ -1,0 +1,146 @@
+{
+  "updated": "2027-01-01T23:12:23.623Z",
+  "source": "API-Football",
+  "results": {
+    "data/ALG_1_ligue-1|rouisset|oran|2027-01-02": {
+      "ft_home": null,
+      "ft_away": null,
+      "ht_home": null,
+      "ht_away": null,
+      "status": "NS"
+    },
+    "data/CYP_1_first-division|apoel|anorthosis|2027-01-02": {
+      "ft_home": null,
+      "ft_away": null,
+      "ht_home": null,
+      "ht_away": null,
+      "status": "NS"
+    },
+    "data/ENG_2_championship|millwall|wolverhampton wanderers|2027-01-01": {
+      "ft_home": 2,
+      "ft_away": 0,
+      "ht_home": 2,
+      "ht_away": 0,
+      "status": "FT"
+    },
+    "data/ENG_2_championship|southampton|cardiff city|2027-01-01": {
+      "ft_home": 2,
+      "ft_away": 1,
+      "ht_home": 1,
+      "ht_away": 0,
+      "status": "FT"
+    },
+    "data/ENG_2_championship|watford|queens park rangers|2027-01-01": {
+      "ft_home": 0,
+      "ft_away": 1,
+      "ht_home": 0,
+      "ht_away": 1,
+      "status": "FT"
+    },
+    "data/ENG_3_league-one|sheffield wednesday|huddersfield town|2027-01-01": {
+      "ft_home": 1,
+      "ft_away": 1,
+      "ht_home": 0,
+      "ht_away": 0,
+      "status": "FT"
+    },
+    "data/ENG_3_league-one|wigan athletic|bradford city|2027-01-01": {
+      "ft_home": 1,
+      "ft_away": 1,
+      "ht_home": 1,
+      "ht_away": 0,
+      "status": "FT"
+    },
+    "data/ENG_5_national-league|wealdstone|aldershot town|2027-01-02": {
+      "ft_home": null,
+      "ft_away": null,
+      "ht_home": null,
+      "ht_away": null,
+      "status": "NS"
+    },
+    "data/ENG_5_national-league|woking|scunthorpe united|2027-01-02": {
+      "ft_home": null,
+      "ft_away": null,
+      "ht_home": null,
+      "ht_away": null,
+      "status": "NS"
+    },
+    "data/ENG_7_isthmian-league-premier|enfield town|wingate and finchley|2027-01-02": {
+      "ft_home": null,
+      "ft_away": null,
+      "ht_home": null,
+      "ht_away": null,
+      "status": "NS"
+    },
+    "data/ENG_7_southern-league-premier-south|chertsey|hanworth|2027-01-02": {
+      "ft_home": null,
+      "ft_away": null,
+      "ht_home": null,
+      "ht_away": null,
+      "status": "NS"
+    },
+    "data/ENG_7_southern-league-premier-south|poole|plymouth parkway|2027-01-02": {
+      "ft_home": null,
+      "ft_away": null,
+      "ht_home": null,
+      "ht_away": null,
+      "status": "NS"
+    },
+    "data/HKG_1_premier-league|north district|eastern aa|2027-01-01": {
+      "ft_home": 1,
+      "ft_away": 0,
+      "ht_home": 0,
+      "ht_away": 0,
+      "status": "FT"
+    },
+    "data/ISR_1_premier-league|hapoel jerusalem|ironi tiberias|2027-01-02": {
+      "ft_home": null,
+      "ft_away": null,
+      "ht_home": null,
+      "ht_away": null,
+      "status": "NS"
+    },
+    "data/ITA_3_serie-c-group-b|forli|sambenedettese|2027-01-02": {
+      "ft_home": null,
+      "ft_away": null,
+      "ht_home": null,
+      "ht_away": null,
+      "status": "NS"
+    },
+    "data/ITA_3_serie-c-group-c|savoia|picerno|2027-01-02": {
+      "ft_home": null,
+      "ft_away": null,
+      "ht_home": null,
+      "ht_away": null,
+      "status": "NS"
+    },
+    "data/SAU_1_pro-league|neom sc|al ahli|2027-01-01": {
+      "ft_home": 2,
+      "ft_away": 2,
+      "ht_home": 1,
+      "ht_away": 1,
+      "status": "FT"
+    },
+    "data/SCO_1_premiership|motherwell|st johnstone|2027-01-02": {
+      "ft_home": null,
+      "ft_away": null,
+      "ht_home": null,
+      "ht_away": null,
+      "status": "NS"
+    },
+    "data/TAN_1_ligi-kuu-bara|coastal union|mbeya city|2027-01-01": {
+      "ft_home": 2,
+      "ft_away": 0,
+      "ht_home": 1,
+      "ht_away": 0,
+      "status": "FT"
+    },
+    "data/WAL_1_cymru-premier|flint|llandudno|2027-01-01": {
+      "ft_home": 3,
+      "ft_away": 2,
+      "ht_home": 1,
+      "ht_away": 1,
+      "status": "FT"
+    }
+  }
+}
