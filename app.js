@@ -994,8 +994,8 @@
   function outcomeBadgeHtml(outcome) {
     const key = String(outcome || 'na cekanju');
     const map = {
-      dobitak: ['outcome-win', 'Dobitak'],
-      gubitak: ['outcome-loss', 'Gubitak'],
+      dobitak: ['outcome-win', 'Win'],
+      gubitak: ['outcome-loss', 'Lose'],
       vraceno: ['outcome-void', 'Vraćeno'],
       'na cekanju': ['outcome-pending', 'Na čekanju']
     };

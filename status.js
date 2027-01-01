@@ -66,13 +66,16 @@
     return span;
   }
 
-  /* Menja tekst postojecih oznaka: Dobitak -> Win, Gubitak -> Lose. */
+  /* Menja tekst postojecih oznaka: Dobitak -> Win, Gubitak -> Lose.
+     Ako oznaka ima rezultat u zagradi (data-score), on ostaje. */
   function upgradeBadges(root) {
     var scope = root && root.querySelectorAll ? root : document;
     scope.querySelectorAll('.outcome-badge').forEach(function (el) {
       if (el.closest('.status-row.injected')) return;
-      if (el.classList.contains('outcome-win')) el.textContent = 'Win';
-      else if (el.classList.contains('outcome-loss')) el.textContent = 'Lose';
+      var score = el.getAttribute('data-score');
+      var suffix = score ? ' (' + score + ')' : '';
+      if (el.classList.contains('outcome-win')) el.textContent = 'Win' + suffix;
+      else if (el.classList.contains('outcome-loss')) el.textContent = 'Lose' + suffix;
     });
   }
 

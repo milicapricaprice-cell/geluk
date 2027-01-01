@@ -930,14 +930,18 @@
 
   /* ---------- Prikaz ---------- */
 
-  function outcomeBadge(outcome) {
+  function outcomeBadge(outcome, score) {
     const map = {
-      dobitak: ['outcome-win', 'Dobitak'],
-      gubitak: ['outcome-loss', 'Gubitak'],
+      dobitak: ['outcome-win', 'Win'],
+      gubitak: ['outcome-loss', 'Lose'],
       vraceno: ['outcome-void', 'Vraćeno']
     };
     const item = map[outcome] || ['outcome-pending', 'Na čekanju'];
-    return '<span class="outcome-badge ' + item[0] + '">' + item[1] + '</span>';
+    const resolved = outcome === 'dobitak' || outcome === 'gubitak' || outcome === 'vraceno';
+    const sc = resolved && score ? String(score).trim() : '';
+    const attr = sc ? ' data-score="' + esc(sc) + '"' : '';
+    return '<span class="outcome-badge ' + item[0] + '"' + attr + '>' + item[1] +
+      (sc ? ' (' + esc(sc) + ')' : '') + '</span>';
   }
 
   function tipCountText(n) {
@@ -947,7 +951,7 @@
     return n + ' tipova';
   }
 
-  function singleCardHtml(single, outcome, slot) {
+  function singleCardHtml(single, outcome, slot, score) {
     const m = single.match || {};
     const slotText = slotLabel(slot || slotOfFixture(m));
     const shareId = 'auto-single-' + (slot || 'day') + '-' + (m.home || '') + '-' + (m.away || '') + '-' + (m.date || '');
@@ -966,7 +970,7 @@
       '<article class="tip-card auto-card" id="' + esc(shareId) + '">' +
         '<div class="tip-top"><span class="auto-badges"><span class="auto-badge">Dnevni free tip</span>' +
           '<span class="auto-badge">' + esc(slotText) + '</span>' +
-          (outcome ? outcomeBadge(outcome) : '') + '</span>' +
+          (outcome ? outcomeBadge(outcome, score) : '') + '</span>' +
           '<span class="tip-comp">' + esc(m.league || 'Takmičenje') + '</span></div>' +
         '<h3 class="tip-title">' + esc(m.home) + ' – ' + esc(m.away) + '</h3>' +
         '<div class="tip-pick"><div><span>Tip</span><strong>' + esc(single.label) + '</strong></div>' +
@@ -996,7 +1000,7 @@
     }).join('');
   }
 
-  function ticketCardHtml(title, badge, ticket, outcome, extraClass, footLabel, shareId, shareText) {
+  function ticketCardHtml(title, badge, ticket, outcome, extraClass, footLabel, shareId, shareText, score) {
     const legs = ticket.legs || [];
     if (!legs.length) return '';
     const first = legs[0].match || {};
@@ -1007,7 +1011,7 @@
     return (
       '<article class="tip-card ticket-card auto-card' + (extraClass ? ' ' + extraClass : '') + '"' + (shareId ? ' id="' + esc(shareId) + '"' : '') + '>' +
         '<div class="tip-top"><span class="auto-badges"><span class="ticket-badge">' + esc(badge) + '</span>' +
-          (outcome ? outcomeBadge(outcome) : '') + '</span>' +
+          (outcome ? outcomeBadge(outcome, score) : '') + '</span>' +
           '<span class="tip-comp">' + tipCountText(legs.length) + '</span></div>' +
         '<h3 class="tip-title">' + esc(title) + '</h3>' +
         '<div class="ticket-legs">' + legsHtml(legs) + '</div>' +
@@ -1034,21 +1038,22 @@
       (leg.reason ? ' (' + leg.reason + ')' : '');
   }
 
-  function historyLegsHtml(legs, legOutcomes) {
+  function historyLegsHtml(legs, legOutcomes, legScores) {
     return legs.map((leg, i) => {
       const oc = Array.isArray(legOutcomes) ? legOutcomes[i] : null;
+      const sc = Array.isArray(legScores) ? legScores[i] : null;
       return (
         '<div class="auto-history-leg">' +
           '<span class="auto-history-leg-text">' + esc(legDetail(leg)) + '</span>' +
-          (oc && oc !== 'na cekanju' ? outcomeBadge(oc) : '') +
+          (oc && oc !== 'na cekanju' ? outcomeBadge(oc, sc) : '') +
         '</div>'
       );
     }).join('');
   }
 
-  function historyRowHtml(tag, isLudi, mainText, legs, outcome, legOutcomes, share) {
+  function historyRowHtml(tag, isLudi, mainText, legs, outcome, legOutcomes, share, score, legScores) {
     const detail = legs && legs.length
-      ? '<div class="auto-history-legs">' + historyLegsHtml(legs, legOutcomes) + '</div>'
+      ? '<div class="auto-history-legs">' + historyLegsHtml(legs, legOutcomes, legScores) + '</div>'
       : '';
     const shareBtn = share && share.id && share.text
       ? '<button type="button" class="share-btn" data-share-id="' + esc(share.id) + '" onclick="window.shareAnalysisText(this.dataset.shareId, this)">' + SHARE_ICON + ' Podeli</button>'
@@ -1059,7 +1064,7 @@
           '<span class="auto-history-tag' + (isLudi ? ' is-ludi' : '') + '">' + esc(tag) + '</span>' +
           '<span>' + esc(mainText) + '</span>' + detail +
         '</div>' +
-        '<div class="auto-history-side">' + outcomeBadge(outcome) + shareBtn + '</div>' +
+        '<div class="auto-history-side">' + outcomeBadge(outcome, score) + shareBtn + '</div>' +
       '</div>'
     );
   }
@@ -1071,7 +1076,7 @@
     return { id: id, text: text };
   }
 
-  function htGoalCardHtml(tip, outcome, dayKey, today) {
+  function htGoalCardHtml(tip, outcome, dayKey, today, score) {
     if (!tip) return '';
     if (tip.none) {
       if (dayKey !== today) return '';
@@ -1096,7 +1101,7 @@
     return (
       '<article class="tip-card auto-card ht-goal-card" id="' + esc(shareId) + '">' +
         '<div class="tip-top"><span class="auto-badges"><span class="auto-badge">Gol u prvom poluvremenu</span>' +
-          '<span class="auto-badge">Probni tip</span>' + (outcome ? outcomeBadge(outcome) : '') + '</span>' +
+          '<span class="auto-badge">Probni tip</span>' + (outcome ? outcomeBadge(outcome, score) : '') + '</span>' +
           '<span class="tip-comp">' + esc(m.league || 'Takmičenje') + '</span></div>' +
         '<h3 class="tip-title">' + esc(m.home) + ' – ' + esc(m.away) + '</h3>' +
         '<div class="tip-pick"><div><span>Tip</span><strong>' + esc(label) + '</strong></div>' +
@@ -1112,23 +1117,24 @@
 
   function historyItemHtml(o, today) {
     const out = o.outcomes || {};
+    const scores = out.scores || {};
     const rows = [];
     const dayKey = String(o.offer_date || '');
     const dayTips = [];
     const covered = {};
     if (o.morning_tip && !o.morning_tip.none) {
-      dayTips.push({ slot: 'morning', tip: o.morning_tip, outcome: out.morning });
+      dayTips.push({ slot: 'morning', tip: o.morning_tip, outcome: out.morning, score: scores.morning });
       covered.morning = true;
     }
     if (o.afternoon_tip && !o.afternoon_tip.none) {
-      dayTips.push({ slot: 'afternoon', tip: o.afternoon_tip, outcome: out.afternoon });
+      dayTips.push({ slot: 'afternoon', tip: o.afternoon_tip, outcome: out.afternoon, score: scores.afternoon });
       covered.afternoon = true;
     }
     // Stari redovi (do 31.12.2026) imaju samo single_tip; termin se određuje iz vremena početka.
     if (o.single_tip) {
       const slot = slotOfFixture(o.single_tip.match);
       if (!covered[slot]) {
-        dayTips.push({ slot: slot, tip: o.single_tip, outcome: out.single });
+        dayTips.push({ slot: slot, tip: o.single_tip, outcome: out.single, score: scores.single });
         covered[slot] = true;
       }
     }
@@ -1146,7 +1152,7 @@
       ].filter(Boolean).join('\n\n'));
       rows.push(historyRowHtml('Dnevni tip (' + slotLabel(item.slot) + ')', false,
         m.home + ' – ' + m.away + ': ' + tip.label + ' @ ' + Number(tip.odds).toFixed(2),
-        null, item.outcome, null, singleShare));
+        null, item.outcome, null, singleShare, item.score, null));
     });
     if (dayKey === today) {
       ['morning', 'afternoon'].forEach((slot) => {
@@ -1162,21 +1168,23 @@
       });
     }
     if (o.ht_goal_tip) {
-      rows.push(htGoalCardHtml(o.ht_goal_tip, out.htGoal, dayKey, today));
+      rows.push(htGoalCardHtml(o.ht_goal_tip, out.htGoal, dayKey, today, scores.htGoal));
     }
     if (o.standard_ticket && (o.standard_ticket.legs || []).length) {
       const stdId = 'auto-tiket-' + dayKey;
       rows.push(historyRowHtml('Tiket', false,
         tipCountText(o.standard_ticket.legs.length) + ' • ukupna kvota ' + Number(o.standard_ticket.total).toFixed(2),
         o.standard_ticket.legs, out.ticket, out.ticketLegs,
-        registerShare(stdId, ticketShareText('Dnevni tiket (' + fmtDateSr(o.offer_date) + ')', o.standard_ticket))));
+        registerShare(stdId, ticketShareText('Dnevni tiket (' + fmtDateSr(o.offer_date) + ')', o.standard_ticket)),
+        scores.ticket, scores.ticketLegs));
     }
     if (o.ludi_ticket && (o.ludi_ticket.legs || []).length) {
       const ludiId = 'auto-ludi-' + dayKey;
       rows.push(historyRowHtml('Ludi tiket', true,
         comboCountText(o.ludi_ticket.legs.length) + ' • ukupna kvota ' + Number(o.ludi_ticket.total).toFixed(2),
         o.ludi_ticket.legs, out.ludi, out.ludiLegs,
-        registerShare(ludiId, ticketShareText('Ludi tiket (' + fmtDateSr(o.offer_date) + ')', o.ludi_ticket))));
+        registerShare(ludiId, ticketShareText('Ludi tiket (' + fmtDateSr(o.offer_date) + ')', o.ludi_ticket)),
+        scores.ludi, scores.ludiLegs));
     }
     if (!rows.length) return '';
     return (
@@ -1418,21 +1426,40 @@
     return near.length === 1 ? near[0] : null;
   }
 
-  function resolveLegOutcomes(legs, index, isLudi) {
-    return legs.map((leg) => {
-      const r = findResult(index, leg.match);
-      if (!r) return 'na cekanju';
-      const parts = isLudi ? (leg.parts || []) : [leg.market];
-      let lost = false, unknown = false;
-      parts.forEach((part) => {
-        const v = marketResult(part, r);
-        if (v === false) lost = true;
-        else if (v === null) unknown = true;
-      });
-      if (lost) return 'gubitak';
-      if (unknown) return 'vraceno';
-      return 'dobitak';
+  function scoreFromResult(r) {
+    if (!r) return null;
+    const fh = Number(r.ft_home), fa = Number(r.ft_away);
+    if (r.ft_home === '' || r.ft_away === '' || r.ft_home == null || r.ft_away == null ||
+      !isFinite(fh) || !isFinite(fa)) return null;
+    return fh + ':' + fa;
+  }
+
+  function marketOutcomeFromResult(parts, r) {
+    let lost = false, unknown = false;
+    (parts || []).forEach((part) => {
+      const v = marketResult(part, r);
+      if (v === false) lost = true;
+      else if (v === null) unknown = true;
     });
+    if (lost) return 'gubitak';
+    if (unknown) return 'vraceno';
+    return 'dobitak';
+  }
+
+  function resolveLegDetails(legs, index, isLudi) {
+    const outcomes = [], scores = [];
+    (legs || []).forEach((leg) => {
+      const r = findResult(index, leg.match);
+      scores.push(scoreFromResult(r));
+      if (!r) { outcomes.push('na cekanju'); return; }
+      const parts = isLudi ? (leg.parts || []) : [leg.market];
+      outcomes.push(marketOutcomeFromResult(parts, r));
+    });
+    return { outcomes, scores };
+  }
+
+  function resolveLegOutcomes(legs, index, isLudi) {
+    return resolveLegDetails(legs, index, isLudi).outcomes;
   }
 
   function legsOutcomeFromLegs(legOutcomes) {
@@ -1447,40 +1474,91 @@
     return legsOutcomeFromLegs(resolveLegOutcomes(legs, index, isLudi));
   }
 
-  function pickOutcome(tip, index) {
-    if (!tip || !tip.match) return 'na cekanju';
+  function pickTipDetails(tip, index) {
+    if (!tip || !tip.match) return { outcome: 'na cekanju', score: null };
     const r = findResult(index, tip.match);
-    const v = r ? marketResult(tip.market, r) : null;
-    return v === true ? 'dobitak' : v === false ? 'gubitak' : (r ? 'vraceno' : 'na cekanju');
+    if (!r) return { outcome: 'na cekanju', score: null };
+    return {
+      outcome: marketOutcomeFromResult([tip.market], r),
+      score: scoreFromResult(r)
+    };
+  }
+
+  function pickOutcome(tip, index) {
+    return pickTipDetails(tip, index).outcome;
+  }
+
+  function mergeLegOutcomes(oldList, fresh) {
+    if (!Array.isArray(oldList) || oldList.length !== fresh.length) return fresh;
+    return oldList.map((v, i) => (v && v !== 'na cekanju' ? v : fresh[i]));
+  }
+
+  function mergeLegScores(oldList, fresh) {
+    if (!Array.isArray(oldList) || oldList.length !== fresh.length) return fresh;
+    return fresh.map((v, i) => v || oldList[i] || null);
+  }
+
+  function ticketScoreText(list) {
+    if (!Array.isArray(list) || !list.length) return null;
+    return list.every(Boolean) ? list.join(', ') : null;
   }
 
   function computeOutcomes(offer, index, backfillOnly) {
     const outcomes = Object.assign({}, offer.outcomes || {});
-    if (offer.single_tip && !backfillOnly) {
-      outcomes.single = pickOutcome(offer.single_tip, index);
-    }
-    ['morning', 'afternoon'].forEach((slot) => {
-      const tip = offer[slot + '_tip'];
-      if (tip && !tip.none && tip.match && (!backfillOnly || outcomes[slot] == null)) {
-        outcomes[slot] = pickOutcome(tip, index);
+    const scores = Object.assign({}, outcomes.scores || {});
+    const applyTip = (key, tip) => {
+      if (!tip || tip.none || !tip.match) return;
+      const d = pickTipDetails(tip, index);
+      if (d.score) scores[key] = d.score;
+      if (!backfillOnly || outcomes[key] == null || outcomes[key] === 'na cekanju') {
+        outcomes[key] = d.outcome;
       }
-    });
-    if (offer.ht_goal_tip && offer.ht_goal_tip.match && !offer.ht_goal_tip.none &&
-      (!backfillOnly || outcomes.htGoal == null)) {
-      const r = findResult(index, offer.ht_goal_tip.match);
-      const v = r ? marketResult(offer.ht_goal_tip.market || 'H1_05', r) : null;
-      outcomes.htGoal = v === true ? 'dobitak' : v === false ? 'gubitak' : (r ? 'vraceno' : 'na cekanju');
+    };
+    if (offer.single_tip) applyTip('single', offer.single_tip);
+    ['morning', 'afternoon'].forEach((slot) => applyTip(slot, offer[slot + '_tip']));
+    if (offer.ht_goal_tip && offer.ht_goal_tip.match && !offer.ht_goal_tip.none) {
+      applyTip('htGoal', Object.assign({}, offer.ht_goal_tip, {
+        market: offer.ht_goal_tip.market || 'H1_05'
+      }));
     }
     if (offer.standard_ticket) {
-      const legOut = resolveLegOutcomes(offer.standard_ticket.legs || [], index, false);
-      if (!backfillOnly) outcomes.ticket = legsOutcomeFromLegs(legOut);
-      if (!Array.isArray(outcomes.ticketLegs) || outcomes.ticketLegs.length !== legOut.length) outcomes.ticketLegs = legOut;
+      const legs = offer.standard_ticket.legs || [];
+      const d = resolveLegDetails(legs, index, false);
+      const oldLegs = outcomes.ticketLegs;
+      const oldScores = scores.ticketLegs;
+      const hadPending = Array.isArray(oldLegs) && oldLegs.some((v) => !v || v === 'na cekanju');
+      if (!backfillOnly || !Array.isArray(oldLegs) || oldLegs.length !== d.outcomes.length || hadPending) {
+        outcomes.ticketLegs = mergeLegOutcomes(oldLegs, d.outcomes);
+      }
+      scores.ticketLegs = mergeLegScores(oldScores, d.scores);
+      const computed = legsOutcomeFromLegs(outcomes.ticketLegs);
+      if (!backfillOnly || outcomes.ticket == null || outcomes.ticket === 'na cekanju') outcomes.ticket = computed;
+      else if (hadPending && computed !== 'na cekanju') outcomes.ticket = computed;
+      const ts = ticketScoreText(scores.ticketLegs);
+      if (ts) scores.ticket = ts; else delete scores.ticket;
     }
     if (offer.ludi_ticket) {
-      const legOut = resolveLegOutcomes(offer.ludi_ticket.legs || [], index, true);
-      if (!backfillOnly) outcomes.ludi = legsOutcomeFromLegs(legOut);
-      if (!Array.isArray(outcomes.ludiLegs) || outcomes.ludiLegs.length !== legOut.length) outcomes.ludiLegs = legOut;
+      const legs = offer.ludi_ticket.legs || [];
+      const d = resolveLegDetails(legs, index, true);
+      const oldLegs = outcomes.ludiLegs;
+      const oldScores = scores.ludiLegs;
+      const hadPending = Array.isArray(oldLegs) && oldLegs.some((v) => !v || v === 'na cekanju');
+      if (!backfillOnly || !Array.isArray(oldLegs) || oldLegs.length !== d.outcomes.length || hadPending) {
+        outcomes.ludiLegs = mergeLegOutcomes(oldLegs, d.outcomes);
+      }
+      scores.ludiLegs = mergeLegScores(oldScores, d.scores);
+      const computed = legsOutcomeFromLegs(outcomes.ludiLegs);
+      if (!backfillOnly || outcomes.ludi == null || outcomes.ludi === 'na cekanju') outcomes.ludi = computed;
+      else if (hadPending && computed !== 'na cekanju') outcomes.ludi = computed;
+      const ts = ticketScoreText(scores.ludiLegs);
+      if (ts) scores.ludi = ts; else delete scores.ludi;
     }
+    ['ticketLegs', 'ludiLegs'].forEach((k) => {
+      if (Array.isArray(scores[k]) && !scores[k].some(Boolean)) delete scores[k];
+    });
+    Object.keys(scores).forEach((k) => { if (scores[k] == null) delete scores[k]; });
+    if (Object.keys(scores).length) outcomes.scores = scores;
+    else delete outcomes.scores;
     const present = [];
     if (offer.single_tip) {
       const singleSlot = slotOfFixture(offer.single_tip.match);
@@ -1555,14 +1633,29 @@
     const pending = offers.filter((o) => {
       if (!o || !o.id || String(o.offer_date) > today) return false;
       const out = o.outcomes || {};
-      const missingLegs = (o.standard_ticket && !Array.isArray(out.ticketLegs)) ||
-        (o.ludi_ticket && !Array.isArray(out.ludiLegs));
-      const missingHtGoal = !!(o.ht_goal_tip && o.ht_goal_tip.match && !o.ht_goal_tip.none && out.htGoal == null);
-      const missingSlots = ['morning_tip', 'afternoon_tip'].some((k) => {
-        const tip = o[k];
-        return !!(tip && !tip.none && tip.match && out[k.replace('_tip', '')] == null);
-      });
-      return !o.resolved || missingLegs || missingHtGoal || missingSlots;
+      const sc = out.scores || {};
+      const legsNeedRefresh = (legs, legOutcomes, legScores) => {
+        if (!Array.isArray(legs) || !legs.length) return false;
+        if (!Array.isArray(legOutcomes) || legOutcomes.length !== legs.length) return true;
+        if (legOutcomes.some((v) => !v || v === 'na cekanju')) return true;
+        if (!Array.isArray(legScores) || legScores.length !== legs.length) return true;
+        return legOutcomes.some((v, i) => v !== 'na cekanju' && !legScores[i]);
+      };
+      const missingLegs =
+        (o.standard_ticket && legsNeedRefresh(o.standard_ticket.legs || [], out.ticketLegs, sc.ticketLegs)) ||
+        (o.ludi_ticket && legsNeedRefresh(o.ludi_ticket.legs || [], out.ludiLegs, sc.ludiLegs));
+      const missingOutcomeScore = (key, tip) => {
+        if (!tip || tip.none || !tip.match) return false;
+        if (out[key] == null) return true;
+        return out[key] !== 'na cekanju' && !sc[key];
+      };
+      const missingHtGoal = missingOutcomeScore('htGoal', o.ht_goal_tip);
+      const missingSingle = missingOutcomeScore('single', o.single_tip);
+      const missingSlots = ['morning', 'afternoon'].some((slot) =>
+        missingOutcomeScore(slot, o[slot + '_tip']));
+      const missingTicketScores = (o.standard_ticket && out.ticket && out.ticket !== 'na cekanju' && !sc.ticket) ||
+        (o.ludi_ticket && out.ludi && out.ludi !== 'na cekanju' && !sc.ludi);
+      return !o.resolved || missingLegs || missingHtGoal || missingSingle || missingSlots || missingTicketScores;
     });
     if (!pending.length) return offers;
     let settled;
