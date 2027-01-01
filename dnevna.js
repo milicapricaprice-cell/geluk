@@ -14,6 +14,8 @@
   'use strict';
 
   const BASE = 'https://raw.githubusercontent.com/oladeeayo/open-matchday/master/';
+  const API_RESULTS_URL = './rezultati-api.json';
+  const VOID_STATUS = { PST: 1, CANC: 1, ABD: 1, AWD: 1, WO: 1, INTR: 1 };
   const CONCURRENCY = 14;
   const DAYS_AHEAD = 3;
   const HISTORY_LIMIT = 12;
@@ -1369,6 +1371,17 @@
     }
   }
 
+  async function loadApiResults() {
+    try {
+      const res = await fetch(API_RESULTS_URL + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data && typeof data === 'object' ? data : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
   function loadResultsForOffers(offers) {
     const need = {};
     offers.forEach((o) => {
@@ -1386,7 +1399,7 @@
         if (m.folder && m.season) need[m.folder + '|' + m.season] = { folder: m.folder, season: m.season };
       }
     });
-    return mapLimit(Object.keys(need), Math.min(CONCURRENCY, 6), async (key) => {
+    const csvPromise = mapLimit(Object.keys(need), Math.min(CONCURRENCY, 6), async (key) => {
       const item = need[key];
       const rows = parseCsv(await getText(BASE + item.folder + '/results_' + item.season + '.csv'));
       return {
@@ -1394,16 +1407,50 @@
         rows: rows.filter((x) => x.ft_home !== '' && x.ft_away !== '' && x.ft_home != null && x.ft_away != null)
       };
     }).then((settled) => settled.filter((x) => x.status === 'fulfilled').map((x) => x.value));
+    return Promise.all([csvPromise, loadApiResults()]).then((res) => {
+      const items = res[0];
+      const api = res[1];
+      if (api && api.results && typeof api.results === 'object' && Object.keys(api.results).length) {
+        items.push({ api: true, results: api.results });
+      }
+      return items;
+    });
+  }
+
+  function isVoidResult(r) {
+    return !!(r && VOID_STATUS[String(r.status || '').trim().toUpperCase()]);
+  }
+
+  function isApiResultUsable(r) {
+    const st = String((r && r.status) || '').trim().toUpperCase();
+    if (!st) return true;
+    return st === 'FT' || st === 'AET' || st === 'PEN' || !!VOID_STATUS[st];
   }
 
   function buildResultsIndex(settled) {
     const index = new Map();
+    const add = (folder, r) => {
+      const key = folder + '|' + norm(r.home) + '|' + norm(r.away);
+      if (!index.has(key)) index.set(key, []);
+      index.get(key).push(r);
+    };
     settled.forEach((item) => {
-      (item.rows || []).forEach((r) => {
-        const key = item.folder + '|' + norm(r.home) + '|' + norm(r.away);
-        if (!index.has(key)) index.set(key, []);
-        index.get(key).push(r);
-      });
+      if (item.api) {
+        Object.keys(item.results || {}).forEach((k) => {
+          const parts = String(k).split('|');
+          const r = item.results[k] || {};
+          const folder = parts[0] || r.folder || '';
+          const home = parts[1] || r.home || '';
+          const away = parts[2] || r.away || '';
+          const date = parts[3] || r.date || '';
+          if (!folder || !home || !away) return;
+          const row = Object.assign({}, r, { home, away, date: r.date || date });
+          if (!isApiResultUsable(row)) return;
+          add(folder, row);
+        });
+        return;
+      }
+      (item.rows || []).forEach((r) => add(item.folder, r));
     });
     return index;
   }
@@ -1435,6 +1482,7 @@
   }
 
   function marketOutcomeFromResult(parts, r) {
+    if (isVoidResult(r)) return 'vraceno';
     let lost = false, unknown = false;
     (parts || []).forEach((part) => {
       const v = marketResult(part, r);
@@ -1630,10 +1678,12 @@
 
   async function resolveOffers(offers, today) {
     if (!HAS_DB) return offers;
+    const recent = addDaysStr(today, -2);
     const pending = offers.filter((o) => {
       if (!o || !o.id || String(o.offer_date) > today) return false;
       const out = o.outcomes || {};
       const sc = out.scores || {};
+      const near = String(o.offer_date) >= recent;
       const legsNeedRefresh = (legs, legOutcomes, legScores) => {
         if (!Array.isArray(legs) || !legs.length) return false;
         if (!Array.isArray(legOutcomes) || legOutcomes.length !== legs.length) return true;
@@ -1655,7 +1705,8 @@
         missingOutcomeScore(slot, o[slot + '_tip']));
       const missingTicketScores = (o.standard_ticket && out.ticket && out.ticket !== 'na cekanju' && !sc.ticket) ||
         (o.ludi_ticket && out.ludi && out.ludi !== 'na cekanju' && !sc.ludi);
-      return !o.resolved || missingLegs || missingHtGoal || missingSingle || missingSlots || missingTicketScores;
+      if (!o.resolved || missingHtGoal || missingSingle || missingSlots) return true;
+      return near && (missingLegs || missingTicketScores);
     });
     if (!pending.length) return offers;
     let settled;
